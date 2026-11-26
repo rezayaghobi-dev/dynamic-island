@@ -33,6 +33,7 @@
   const editor = $derived(islandState.editor);
   const hasActiveEditor = $derived(islandState.hasActiveEditor);
   const settings = $derived(islandState.settings);
+  const isSpaceSky = $derived(settings.ambient_sky_enabled !== false && settings.ambient_sky_theme === 'space');
   const isMicMuted = $derived(islandState.isMicMuted);
   const shelfCount = $derived(islandState.shelfCount);
   const pendingTodosCount = $derived(islandState.pendingTodosCount);
@@ -346,6 +347,7 @@
   class:todo={islandState.mode === 'todo' && !islandState.isCollapsing}
   class:focus={islandState.mode === 'focus' && !islandState.isCollapsing}
   class:surface-drag-over={isSurfaceDragOver}
+  class:space-sky={isSpaceSky}
   class:focus-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.isFocusActive}
   class:dev-build-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveBuild}
   class:agent-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveAgent}
@@ -1156,6 +1158,18 @@
                 background-color 0.25s ease,
                 border-color 0.2s ease,
                 color 0.2s ease;
+  }
+
+  /* The space canvas is always dark; keep text/cards readable on light themes too. */
+  .island-surface.space-sky {
+    --island-text-primary: #f9fafb;
+    --island-text-secondary: #9ca3af;
+    --island-text-muted: #6b7280;
+    --island-border: rgba(255, 255, 255, 0.14);
+    --island-border-hover: rgba(255, 255, 255, 0.32);
+    --island-card-bg: rgba(255, 255, 255, 0.05);
+    --island-card-border: rgba(255, 255, 255, 0.08);
+    --island-card-hover: rgba(255, 255, 255, 0.09);
   }
 
   .island-surface.compact {

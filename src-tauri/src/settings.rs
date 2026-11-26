@@ -59,7 +59,7 @@ fn default_equalizer_style() -> String {
 }
 
 fn default_ambient_sky_theme() -> String {
-    "auto".to_string()
+    "space".to_string()
 }
 
 fn default_ambient_sky_intensity() -> String {
@@ -207,7 +207,7 @@ impl Default for IslandSettings {
             media_companion_style: "vinyl".to_string(),
             equalizer_style: "bars".to_string(),
             ambient_sky_enabled: true,
-            ambient_sky_theme: "auto".to_string(),
+            ambient_sky_theme: "space".to_string(),
             ambient_sky_intensity: "subtle".to_string(),
             weather_city: None,
             mascot_enabled: true,
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(s.media_companion_style, "vinyl");
         assert_eq!(s.equalizer_style, "bars");
         assert!(s.ambient_sky_enabled);
-        assert_eq!(s.ambient_sky_theme, "auto");
+        assert_eq!(s.ambient_sky_theme, "space");
         assert_eq!(s.ambient_sky_intensity, "subtle");
         assert!(s.mascot_enabled);
         assert_eq!(s.mascot_type, "cat");
@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(s.media_companion_style, "vinyl");
         assert_eq!(s.equalizer_style, "bars");
         assert!(s.ambient_sky_enabled);
-        assert_eq!(s.ambient_sky_theme, "auto");
+        assert_eq!(s.ambient_sky_theme, "space");
         assert_eq!(s.ambient_sky_intensity, "subtle");
         assert!(s.mascot_enabled);
         assert_eq!(s.mascot_type, "cat");

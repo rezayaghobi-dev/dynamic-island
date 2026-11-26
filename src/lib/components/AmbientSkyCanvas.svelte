@@ -57,6 +57,15 @@
     phase: number;
   }
 
+  interface SpaceStar {
+    x: number;
+    y: number;
+    size: number;
+    alpha: number;
+    vx: number;
+    vy: number;
+  }
+
   interface ShootingStar {
     x: number;
     y: number;
@@ -118,6 +127,7 @@
 
   // Particle systems
   let stars: Star[] = [];
+  let spaceStars: SpaceStar[] = [];
   let shootingStars: ShootingStar[] = [];
   let rainDrops: RainDrop[] = [];
   let splashes: Splash[] = [];
@@ -125,12 +135,22 @@
   let clouds: CloudPuff[] = [];
   let snowflakes: Snowflake[] = [];
 
-  let lastTime = 0;
+  let lastRenderTime = 0;
   let nextShootingStar = 3000;
   let thunderTimer = 0;
   let thunderFlash = 0;
 
   function initParticles(w: number, h: number) {
+    // Slow deep-space stars (fixed brightness, only drift)
+    spaceStars = Array.from({ length: 64 }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      size: 1.0 + Math.random() * 1.4,
+      alpha: 0.3 + Math.random() * 0.45,
+      vx: (Math.random() - 0.5) * 1.2,
+      vy: 1.5 + Math.random() * 3.5,
+    }));
+
     // Stars
     stars = Array.from({ length: 48 }, () => ({
       x: Math.random() * w,
@@ -190,12 +210,20 @@
   }
 
   function render(time: number) {
-    if (!canvasEl || !enabled) return;
+    animId = null;
+    if (!canvasEl || !enabled || document.hidden) return;
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
-    const dt = lastTime ? Math.min(time - lastTime, 64) : 16;
-    lastTime = time;
+    // 30 fps expanded, 20 fps in the compact pill to keep CPU use low.
+    const frameInterval = isExpanded ? 1000 / 30 : 1000 / 20;
+    if (lastRenderTime && time - lastRenderTime < frameInterval - 1) {
+      animId = requestAnimationFrame(render);
+      return;
+    }
+
+    const dt = lastRenderTime ? Math.min(time - lastRenderTime, 100) : frameInterval;
+    lastRenderTime = time;
 
     const w = canvasEl.width;
     const h = canvasEl.height;
@@ -206,7 +234,10 @@
 
     const theme = activeTheme;
 
-    if (theme === 'stars') {
+    if (theme === 'space') {
+      ctx.globalAlpha = 1;
+      renderSpace(ctx, w, h, dt);
+    } else if (theme === 'stars') {
       renderStars(ctx, w, h, time, dt);
     } else if (theme === 'rain') {
       renderRain(ctx, w, h, dt);
@@ -220,6 +251,50 @@
 
     ctx.restore();
     animId = requestAnimationFrame(render);
+  }
+
+  function startAnimation() {
+    if (animId === null && canvasEl && enabled && !document.hidden) {
+      lastRenderTime = 0;
+      animId = requestAnimationFrame(render);
+    }
+  }
+
+  function stopAnimation() {
+    if (animId !== null) {
+      cancelAnimationFrame(animId);
+      animId = null;
+    }
+  }
+
+  // 0. Slow Deep-Space Drift
+  function renderSpace(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number) {
+    const bg = ctx.createLinearGradient(0, 0, w * 0.3, h);
+    bg.addColorStop(0, '#04050b');
+    bg.addColorStop(0.6, '#070b16');
+    bg.addColorStop(1, '#0a1020');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const seconds = Math.min(dt, 100) / 1000;
+    ctx.globalAlpha = 0.35 + baseOpacity * 0.75;
+    for (const star of spaceStars) {
+      star.x += star.vx * seconds;
+      star.y += star.vy * seconds;
+
+      if (star.y > h + 2) {
+        star.y = -2;
+        star.x = Math.random() * w;
+      } else if (star.y < -2) {
+        star.y = h + 2;
+      }
+      if (star.x > w + 2) star.x = -2;
+      if (star.x < -2) star.x = w + 2;
+
+      ctx.fillStyle = `rgba(226, 232, 240, ${star.alpha})`;
+      ctx.fillRect(star.x, star.y, star.size, star.size);
+    }
   }
 
   // 1. Cosmic Stars & Shooting Stars
@@ -424,29 +499,42 @@
   }
 
   $effect(() => {
-    // React to expanded state changes
+    // React to expanded/theme/setting changes, and stop only when the window is hidden.
     const _exp = isExpanded;
     const _t = activeTheme;
+    const _enabled = enabled;
     if (canvasEl) {
       resizeCanvas();
+    }
+    if (enabled && !document.hidden) {
+      startAnimation();
+    } else {
+      stopAnimation();
     }
   });
 
   onMount(() => {
     resizeCanvas();
-    animId = requestAnimationFrame(render);
+    startAnimation();
 
     const ro = new ResizeObserver(() => {
       resizeCanvas();
     });
     if (canvasEl) ro.observe(canvasEl);
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopAnimation();
+      } else {
+        startAnimation();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       ro.disconnect();
-      if (animId !== null) {
-        cancelAnimationFrame(animId);
-        animId = null;
-      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      stopAnimation();
     };
   });
 </script>

@@ -53,7 +53,7 @@ export interface AudioSpectrumData {
   energy: number;
 }
 
-export type SkyTheme = 'auto' | 'stars' | 'rain' | 'sakura' | 'clouds' | 'snow';
+export type SkyTheme = 'auto' | 'space' | 'stars' | 'rain' | 'sakura' | 'clouds' | 'snow';
 export type SkyIntensity = 'subtle' | 'medium' | 'vivid';
 export type MascotType = 'cat' | 'duck' | 'robot' | 'fox';
 export type MascotState = 'sleeping' | 'music' | 'typing' | 'agent' | 'alert' | 'petting';

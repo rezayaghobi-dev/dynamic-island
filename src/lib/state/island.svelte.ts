@@ -107,7 +107,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   media_companion_style: 'vinyl',
   equalizer_style: 'bars',
   ambient_sky_enabled: true,
-  ambient_sky_theme: 'auto',
+  ambient_sky_theme: 'space',
   ambient_sky_intensity: 'subtle',
   weather_city: null,
   mascot_enabled: true,

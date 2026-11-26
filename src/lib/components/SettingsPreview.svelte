@@ -847,7 +847,7 @@
       <div class="setting-item">
         <div class="setting-info">
           <span class="setting-name">Ambient Sky Atmosphere</span>
-          <span class="setting-desc">Drifting stars, neon rain, falling sakura petals, and sunset clouds</span>
+          <span class="setting-desc">Slow deep-space starfield, neon rain, sakura petals, and sunset clouds</span>
         </div>
         <button
           type="button"
@@ -877,6 +877,16 @@
             >
               <span class="sky-btn-icon">☀️🌧️</span>
               <span class="sky-btn-label">Auto</span>
+            </button>
+            <button
+              type="button"
+              class="sky-theme-btn"
+              class:active={settings.ambient_sky_theme === 'space'}
+              onclick={() => islandState.updateSettings({ ambient_sky_theme: 'space' })}
+              title="Slow Deep-Space Starfield (Default)"
+            >
+              <span class="sky-btn-icon">🌌</span>
+              <span class="sky-btn-label">Space</span>
             </button>
             <button
               type="button"
@@ -1996,7 +2006,7 @@
 
   .sky-theme-segmented {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     gap: 4px;
     background: rgba(0, 0, 0, 0.25);
     padding: 3px;
