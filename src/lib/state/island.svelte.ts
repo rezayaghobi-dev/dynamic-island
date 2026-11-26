@@ -136,6 +136,10 @@ export const DEFAULT_SETTINGS: IslandSettings = {
 export const DASHBOARD_WIDTH = 800;
 export const DASHBOARD_HEIGHT = 500;
 
+// The island size animation is independent of the ambient-sky FPS setting.
+const SURFACE_ANIMATION_MS = 340;
+const SURFACE_ANIMATION_FPS = 60;
+
 export const BASE_DIMENSIONS: Record<IslandMode, IslandDimensions> = {
   idle: { width: 340, height: 52 },
   expanded: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
@@ -164,6 +168,9 @@ class IslandStore {
   isSyncing = $state<boolean>(false);
   isExpanding = $state<boolean>(false);
   isCollapsing = $state<boolean>(false);
+  isSurfaceAnimating = $state<boolean>(false);
+  private surfaceDimensions = $state<IslandDimensions | null>(null);
+  private surfaceAnimationFrame: number | null = null;
   private collapseAnimationTimer: ReturnType<typeof setTimeout> | null = null;
   private expandAnimationTimer: ReturnType<typeof setTimeout> | null = null;
   currentMedia = $state<MediaMetadata | null>(null);
@@ -395,10 +402,58 @@ class IslandStore {
   }
 
   get dimensions(): IslandDimensions {
+    if (this.surfaceDimensions) {
+      return this.surfaceDimensions;
+    }
     return {
       width: this.targetWidth,
       height: this.targetHeight,
     };
+  }
+
+  private cancelSurfaceAnimation() {
+    if (this.surfaceAnimationFrame !== null) {
+      cancelAnimationFrame(this.surfaceAnimationFrame);
+      this.surfaceAnimationFrame = null;
+    }
+    this.surfaceDimensions = null;
+    this.isSurfaceAnimating = false;
+  }
+
+  private animateSurface(from: IslandDimensions, to: IslandDimensions) {
+    this.cancelSurfaceAnimation();
+    this.surfaceDimensions = { ...from };
+    this.isSurfaceAnimating = true;
+
+    const startedAt = performance.now();
+    let lastFrameAt = 0;
+    const frameInterval = 1000 / SURFACE_ANIMATION_FPS;
+
+    const step = (now: number) => {
+      if (!this.isSurfaceAnimating) return;
+      if (now - lastFrameAt < frameInterval - 1) {
+        this.surfaceAnimationFrame = requestAnimationFrame(step);
+        return;
+      }
+      lastFrameAt = now;
+
+      const progress = Math.min(1, (now - startedAt) / SURFACE_ANIMATION_MS);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      this.surfaceDimensions = {
+        width: from.width + (to.width - from.width) * eased,
+        height: from.height + (to.height - from.height) * eased,
+      };
+
+      if (progress < 1) {
+        this.surfaceAnimationFrame = requestAnimationFrame(step);
+      } else {
+        this.surfaceAnimationFrame = null;
+        this.surfaceDimensions = null;
+        this.isSurfaceAnimating = false;
+      }
+    };
+
+    this.surfaceAnimationFrame = requestAnimationFrame(step);
   }
 
   get moduleOrder(): ModuleKey[] {
@@ -500,6 +555,8 @@ class IslandStore {
     this.clearHoverTimers();
     await this.refreshMonitors();
 
+    const from = { ...this.dimensions };
+
     // Set mode and trigger expand animation
     this.previousMode = this.mode;
     this.mode = targetMode;
@@ -516,12 +573,16 @@ class IslandStore {
     const neededWidth = this.targetWidth;
     const neededHeight = this.targetHeight;
     await this.syncNativeWindow(neededWidth, neededHeight + 14);
+    this.animateSurface(from, { width: neededWidth, height: neededHeight });
 
     if (this.expandAnimationTimer) clearTimeout(this.expandAnimationTimer);
     this.expandAnimationTimer = setTimeout(() => {
       this.isExpanding = false;
       this.expandAnimationTimer = null;
-    }, 340);
+      if (this.isSurfaceAnimating) {
+        this.cancelSurfaceAnimation();
+      }
+    }, SURFACE_ANIMATION_MS);
   }
 
   async expand() {
@@ -665,6 +726,8 @@ class IslandStore {
     this.clearHoverTimers();
     this.clearInactivityTimer();
 
+    const from = { ...this.dimensions };
+
     if (this.expandAnimationTimer) {
       clearTimeout(this.expandAnimationTimer);
       this.expandAnimationTimer = null;
@@ -674,16 +737,21 @@ class IslandStore {
     this.isCollapsing = true;
     this.isExpanding = false;
     this.previousMode = this.mode;
+    this.animateSurface(from, {
+      width: this.targetWidth,
+      height: this.targetHeight,
+    });
 
     if (this.collapseAnimationTimer) clearTimeout(this.collapseAnimationTimer);
     // 2. Keep native window open until spring animation completes, then lock to compact bounds
     this.collapseAnimationTimer = setTimeout(async () => {
+      this.cancelSurfaceAnimation();
       this.mode = 'idle';
       this.activePanel = null;
       this.isCollapsing = false;
       this.collapseAnimationTimer = null;
       await this.syncNativeWindow();
-    }, 340);
+    }, SURFACE_ANIMATION_MS);
   }
 
   async toggle() {
@@ -2393,6 +2461,7 @@ class IslandStore {
   destroyServices() {
     this.clearHoverTimers();
     this.clearInactivityTimer();
+    this.cancelSurfaceAnimation();
     if (this.unlistenSettings) {
       this.unlistenSettings();
       this.unlistenSettings = null;
@@ -2503,9 +2572,8 @@ class IslandStore {
   }
 
   async syncNativeWindow(overrideWidth?: number, overrideHeight?: number) {
-    const dim = this.dimensions;
-    const w = overrideWidth ?? dim.width;
-    const h = overrideHeight ?? (dim.height + (this.mode === 'idle' ? 0 : 14));
+    const w = overrideWidth ?? this.targetWidth;
+    const h = overrideHeight ?? (this.targetHeight + (this.mode === 'idle' ? 0 : 14));
     this.isSyncing = true;
     try {
       await invoke('resize_and_center_island', {

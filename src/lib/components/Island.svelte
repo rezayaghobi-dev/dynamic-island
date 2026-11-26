@@ -354,6 +354,7 @@
   class:media-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveMedia}
   class:is-expanding={islandState.isExpanding}
   class:is-collapsing={islandState.isCollapsing}
+  class:js-resizing={islandState.isSurfaceAnimating}
   role={islandState.mode === 'idle' || islandState.isCollapsing ? 'button' : 'region'}
   tabindex={islandState.mode === 'idle' || islandState.isCollapsing ? 0 : -1}
   aria-label={islandState.mode === 'idle' || islandState.isCollapsing ? 'Expand Dynamic Island' : 'Dynamic Island'}
@@ -1131,6 +1132,16 @@
 </div>
 
 <style>
+  .island-surface.js-resizing {
+    /* Size is driven by the 60 FPS animation loop while expanding/collapsing. */
+    transition: border-radius 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
+                padding 0.24s cubic-bezier(0.2, 0.9, 0.3, 1),
+                box-shadow 0.25s ease,
+                background-color 0.25s ease,
+                border-color 0.2s ease,
+                color 0.2s ease;
+  }
+
   .island-surface {
     position: relative;
     background: var(--island-bg, #000000);
