@@ -2,8 +2,10 @@
   import { onMount } from 'svelte';
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { islandState } from '../state/island.svelte';
+  import { resolveArtworkUrl } from '../mediaArtwork';
 
   const media = $derived(islandState.currentMedia);
+  const artworkUrl = $derived(resolveArtworkUrl(media?.art_url));
   const isPlaying = $derived(islandState.isPlaying);
   const companionStyle = $derived(islandState.settings.media_companion_style || 'vinyl');
   const savedPath = $derived(islandState.settings.media_companion_path);
@@ -450,9 +452,9 @@
 
             <!-- Center Artwork Label -->
             <div class="vinyl-center-label">
-              {#if media?.art_url}
+              {#if artworkUrl}
                 <img
-                  src={media.art_url}
+                  src={artworkUrl}
                   alt="Track Label"
                   class="vinyl-artwork-img"
                   onerror={(e) => {

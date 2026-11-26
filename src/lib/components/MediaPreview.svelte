@@ -3,9 +3,11 @@
   import MediaCompanion from './MediaCompanion.svelte';
   import AudioEqualizer from './AudioEqualizer.svelte';
   import { islandState } from '../state/island.svelte';
+  import { resolveArtworkUrl } from '../mediaArtwork';
 
   const media = $derived(islandState.currentMedia);
   const showCompanion = $derived(islandState.settings.show_media_companion ?? true);
+  const artworkUrl = $derived(resolveArtworkUrl(media?.art_url));
 
   function formatTime(ms: number | null | undefined): string {
     if (!ms || ms <= 0) return '0:00';
@@ -59,9 +61,9 @@
   {#if media}
     <div class="track-row">
       <div class="artwork-container">
-        {#if media.art_url}
+        {#if artworkUrl}
           <img
-            src={media.art_url}
+            src={artworkUrl}
             alt="Album Art"
             class="artwork-img"
             onerror={(e) => {
