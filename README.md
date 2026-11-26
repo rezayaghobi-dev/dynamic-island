@@ -87,7 +87,8 @@ A lightweight, floating desktop widget for Linux inspired by Apple's Dynamic Isl
     island-cli install cursor        # Cursor IDE (registers MCP server in ~/.cursor/mcp.json)
     island-cli install claude        # Claude Code (registers MCP in ~/.claude.json & CLAUDE.md)
     island-cli install windsurf      # Windsurf (registers MCP in ~/.codeium/windsurf/mcp_config.json)
-    island-cli install opencode      # OpenCode (creates rules in ~/.config/opencode/rules.md)
+    island-cli install opencode      # OpenCode (registers MCP in ~/.config/opencode/opencode.json{,c} + AGENTS.md)
+    island-cli install freebuff      # Freebuff (registers MCP in ~/.agents/mcp.json; no hooks/plugins)
 
     # Local project scope (.agents/, .cursor/rules/, or project CLAUDE.md):
     island-cli install cursor local

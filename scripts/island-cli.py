@@ -1607,6 +1607,56 @@ def install_opencode(scope):
     print(f"✓ OpenCode: Guidelines section {status} in {rules_file}")
     return True
 
+
+def _freebuff_mcp_path(scope):
+    if scope == "global":
+        return os.path.expanduser("~/.agents/mcp.json")
+    return os.path.abspath(os.path.join(".agents", "mcp.json"))
+
+
+def _write_freebuff_mcp(path, command):
+    data = {}
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            print(f"  Note: Could not parse {path}; left it untouched: {e}")
+            return False
+    if not isinstance(data, dict):
+        print(f"  Note: {path} is not a JSON object; left it untouched.")
+        return False
+
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        servers = {}
+        data["mcpServers"] = servers
+    servers["dynamic-island"] = {"command": command, "args": ["mcp"]}
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        backup_file(path)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    print(f"✓ Freebuff: Registered MCP server in {path}")
+    return True
+
+
+def install_freebuff(scope):
+    command = island_cli_command()
+    if not _write_freebuff_mcp(_freebuff_mcp_path(scope), command):
+        return False
+
+    if scope != "global":
+        rules_file = os.path.abspath("AGENTS.md")
+        status = upsert_marked_section(rules_file, AGENT_GUIDELINES_MD)
+        print(f"✓ Freebuff: Guidelines section {status} in {rules_file}")
+        print("  Project MCP config lives in .agents/mcp.json; Freebuff asks you to trust it.")
+    else:
+        print("  Freebuff has no hooks/plugins: it will use the island only when it calls the MCP tools.")
+    return True
+
 def cmd_install(args):
     target = (args.target or "antigravity").lower()
     scope = (args.scope or ("local" if getattr(args, "local", False) else "global")).lower()
@@ -1621,6 +1671,8 @@ def cmd_install(args):
         install_windsurf(scope)
     elif target in ("opencode", "openhands", "aider"):
         install_opencode(scope)
+    elif target == "freebuff":
+        install_freebuff(scope)
     elif target in ("all", "*"):
         print(f"Installing Dynamic Island integrations across all supported agents ({scope}):\n")
         install_antigravity(scope)
@@ -1628,9 +1680,10 @@ def cmd_install(args):
         install_claude(scope)
         install_windsurf(scope)
         install_opencode(scope)
+        install_freebuff(scope)
         print("\nAll AI coding agents configured! They will now automatically stream status to your Dynamic Island.")
     else:
-        print(f"[island-cli] Unknown target: '{target}'. Available: antigravity, cursor, claude, windsurf, opencode, all", file=sys.stderr)
+        print(f"[island-cli] Unknown target: '{target}'. Available: antigravity, cursor, claude, windsurf, opencode, freebuff, all", file=sys.stderr)
         return 1
 
     return 0
@@ -1728,6 +1781,26 @@ def cmd_uninstall(args):
         )
         if remove_marked_section(rules_file):
             print(f"✓ Removed dynamic-island section from {rules_file}")
+    elif target == "freebuff":
+        mcp_path = _freebuff_mcp_path(scope)
+        if os.path.exists(mcp_path):
+            try:
+                with open(mcp_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                servers = data.get("mcpServers")
+                if isinstance(servers, dict) and "dynamic-island" in servers:
+                    servers.pop("dynamic-island", None)
+                    backup_file(mcp_path)
+                    with open(mcp_path, "w", encoding="utf-8") as f:
+                        json.dump(data, f, indent=2)
+                        f.write("\n")
+                    print(f"✓ Removed dynamic-island from {mcp_path}")
+            except Exception as e:
+                print(f"  Note: Could not update {mcp_path}: {e}")
+        if scope != "global":
+            rules_file = os.path.abspath("AGENTS.md")
+            if remove_marked_section(rules_file):
+                print(f"✓ Removed dynamic-island section from {rules_file}")
     elif target in ("windsurf", "codeium"):
         p = os.path.expanduser("~/.codeium/windsurf/mcp_config.json")
         if os.path.exists(p):
@@ -1750,6 +1823,8 @@ def cmd_uninstall(args):
         args.target = "windsurf"
         cmd_uninstall(args)
         args.target = "opencode"
+        cmd_uninstall(args)
+        args.target = "freebuff"
         cmd_uninstall(args)
     return 0
 
@@ -1994,15 +2069,15 @@ def main():
     subparsers.add_parser("mcp", help="Run Model Context Protocol (MCP) stdio server for AI agents")
 
     # Install sub-command
-    install_parser = subparsers.add_parser("install", help="Install integrations (Antigravity, Cursor, Claude, Windsurf, OpenCode)")
-    install_parser.add_argument("target", choices=["antigravity", "cursor", "claude", "windsurf", "opencode", "all"], help="Integration target to install")
+    install_parser = subparsers.add_parser("install", help="Install integrations (Antigravity, Cursor, Claude, Windsurf, OpenCode, Freebuff)")
+    install_parser.add_argument("target", choices=["antigravity", "cursor", "claude", "windsurf", "opencode", "freebuff", "all"], help="Integration target to install")
     install_parser.add_argument("scope", nargs="?", default="global", choices=["global", "local", "workspace"], help="Install scope (default: global)")
     install_parser.add_argument("--global", "-g", dest="scope_global", action="store_true", help="Install globally")
     install_parser.add_argument("--local", "-l", dest="local", action="store_true", help="Install locally in current workspace")
 
     # Uninstall sub-command
     uninstall_parser = subparsers.add_parser("uninstall", help="Uninstall integrations")
-    uninstall_parser.add_argument("target", choices=["antigravity", "cursor", "claude", "windsurf", "opencode", "all"], help="Integration target to uninstall")
+    uninstall_parser.add_argument("target", choices=["antigravity", "cursor", "claude", "windsurf", "opencode", "freebuff", "all"], help="Integration target to uninstall")
     uninstall_parser.add_argument("scope", nargs="?", default="global", choices=["global", "local", "workspace"], help="Uninstall scope (default: global)")
 
     # Agent sub-command
