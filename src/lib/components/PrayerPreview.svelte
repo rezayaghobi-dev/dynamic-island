@@ -230,7 +230,7 @@
         <div class="hero-bottom-section">
           <div class="hero-countdown-block">
             <span class="countdown-caption">Time Remaining</span>
-            {#if nextPrayer && nextPrayer.seconds_remaining > 0}
+            {#if nextPrayer && nextPrayer.remaining_seconds > 0}
               <div class="countdown-digit-row">
                 <div class="digit-box">
                   <span class="digit-val">{String(nextPrayer.hours ?? 0).padStart(2, '0')}</span>
