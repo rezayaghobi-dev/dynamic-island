@@ -166,6 +166,12 @@
     islandState.updateSettings({ theme });
   }
 
+  function handleToggleHideOverFullscreen() {
+    islandState.updateSettings({
+      hide_over_fullscreen: !settings.hide_over_fullscreen,
+    });
+  }
+
   function handleToggleHover() {
     islandState.updateSettings({
       hover_expand_enabled: !settings.hover_expand_enabled,
@@ -441,6 +447,22 @@
     <!-- Section 1: Interaction & Behavior -->
     <div class="settings-group">
       <span class="group-title">Interaction & Behavior</span>
+
+      <div class="setting-item">
+        <div class="setting-info">
+          <span class="setting-name">Hide Over Fullscreen</span>
+          <span class="setting-desc">Hide the island while the island's monitor is covered by a fullscreen app</span>
+        </div>
+        <button
+          type="button"
+          class="toggle-switch"
+          class:checked={settings.hide_over_fullscreen}
+          onclick={handleToggleHideOverFullscreen}
+          aria-label="Toggle hide over fullscreen"
+        >
+          <span class="toggle-thumb"></span>
+        </button>
+      </div>
 
       <div class="setting-item">
         <div class="setting-info">

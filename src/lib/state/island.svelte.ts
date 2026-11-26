@@ -76,6 +76,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   hover_delay_ms: 220,
   leave_delay_ms: 450,
   inactivity_timeout_s: 12,
+  hide_over_fullscreen: true,
   // Keep in sync with DEFAULT_TOP_MARGIN in src-tauri/src/settings.rs.
   top_margin: 4.0,
   horizontal_position: 'center',
@@ -287,6 +288,9 @@ class IslandStore {
     return this.clipboard.history.length;
   }
 
+  // Window is unmapped because a fullscreen window covers the island's monitor.
+  isFullscreenHidden = $state<boolean>(false);
+
   // Hover & Inactivity Settings
   hoverExpandDelayMs = 220;    // Hover intent delay to expand
   leaveCollapseDelayMs = 450;  // Grace delay after mouse leaves panel
@@ -335,6 +339,7 @@ class IslandStore {
   private prayerTickerTimer: ReturnType<typeof setInterval> | null = null;
   private audioCtx: AudioContext | null = null;
   private unlistenSettings: UnlistenFn | null = null;
+  private unlistenFullscreenHidden: UnlistenFn | null = null;
   private unlistenTrayReposition: UnlistenFn | null = null;
   private notificationTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -2449,6 +2454,26 @@ class IslandStore {
       console.debug('Failed to register settings-updated listener:', err);
     }
 
+    // 13. Fullscreen visibility (native window unmapped over fullscreen apps)
+    try {
+      this.unlistenFullscreenHidden = await listen<boolean>('fullscreen-hidden-change', async (event) => {
+        this.isFullscreenHidden = !!event.payload;
+        if (!this.isFullscreenHidden) {
+          await this.syncNativeWindow();
+        }
+      });
+    } catch (err) {
+      console.debug('Failed to register fullscreen-hidden listener:', err);
+    }
+
+    // Register first, then read the current state so a hide that happened
+    // before mount is not missed.
+    try {
+      this.isFullscreenHidden = await invoke<boolean>('get_fullscreen_hidden');
+    } catch (err) {
+      console.debug('Initial get_fullscreen_hidden note:', err);
+    }
+
     try {
       this.unlistenTrayReposition = await listen('tray-reposition-island', async () => {
         await this.syncNativeWindow();
@@ -2462,6 +2487,10 @@ class IslandStore {
     this.clearHoverTimers();
     this.clearInactivityTimer();
     this.cancelSurfaceAnimation();
+    if (this.unlistenFullscreenHidden) {
+      this.unlistenFullscreenHidden();
+      this.unlistenFullscreenHidden = null;
+    }
     if (this.unlistenSettings) {
       this.unlistenSettings();
       this.unlistenSettings = null;
@@ -2572,6 +2601,10 @@ class IslandStore {
   }
 
   async syncNativeWindow(overrideWidth?: number, overrideHeight?: number) {
+    // The native window is unmapped over fullscreen; never try to resize it.
+    if (this.isFullscreenHidden) {
+      return;
+    }
     const w = overrideWidth ?? this.targetWidth;
     const h = overrideHeight ?? (this.targetHeight + (this.mode === 'idle' ? 0 : 14));
     this.isSyncing = true;

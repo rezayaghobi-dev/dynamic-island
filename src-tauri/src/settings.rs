@@ -111,6 +111,9 @@ pub struct IslandSettings {
     pub hover_delay_ms: u64,
     pub leave_delay_ms: u64,
     pub inactivity_timeout_s: u64,
+    /// Hide the island while the island's monitor is covered by a fullscreen window.
+    #[serde(default = "default_true")]
+    pub hide_over_fullscreen: bool,
     #[serde(default = "default_top_margin")]
     pub top_margin: f64,
     #[serde(default = "default_horizontal_position")]
@@ -195,6 +198,7 @@ impl Default for IslandSettings {
             hover_delay_ms: 220,
             leave_delay_ms: 450,
             inactivity_timeout_s: 12,
+            hide_over_fullscreen: true,
             top_margin: DEFAULT_TOP_MARGIN,
             horizontal_position: "center".to_string(),
             x_offset: 0.0,
@@ -434,6 +438,7 @@ mod tests {
         assert_eq!(s.hover_delay_ms, 220);
         assert_eq!(s.leave_delay_ms, 450);
         assert_eq!(s.inactivity_timeout_s, 12);
+        assert!(s.hide_over_fullscreen);
         assert_eq!(s.top_margin, DEFAULT_TOP_MARGIN);
         assert!(s.show_ports_in_pill);
         assert!(s.show_docker_in_pill);

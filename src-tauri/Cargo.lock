@@ -758,6 +758,7 @@ version = "0.1.0"
 dependencies = [
  "cairo-rs",
  "dbus",
+ "gdkx11",
  "gtk",
  "log",
  "serde",
@@ -767,6 +768,7 @@ dependencies = [
  "tauri-plugin-drag",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-log",
+ "x11rb",
 ]
 
 [[package]]

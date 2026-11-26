@@ -355,6 +355,7 @@
   class:is-expanding={islandState.isExpanding}
   class:is-collapsing={islandState.isCollapsing}
   class:js-resizing={islandState.isSurfaceAnimating}
+  class:fullscreen-hidden={islandState.isFullscreenHidden}
   role={islandState.mode === 'idle' || islandState.isCollapsing ? 'button' : 'region'}
   tabindex={islandState.mode === 'idle' || islandState.isCollapsing ? 0 : -1}
   aria-label={islandState.mode === 'idle' || islandState.isCollapsing ? 'Expand Dynamic Island' : 'Dynamic Island'}
@@ -1195,6 +1196,13 @@
 
   .island-surface.compact:hover {
     border-color: var(--island-border-hover, rgba(255, 255, 255, 0.28));
+  }
+
+  /* The native window is unmapped while hidden over fullscreen; pause any CSS
+     animations so nothing keeps ticking in the background. */
+  .island-surface.fullscreen-hidden,
+  .island-surface.fullscreen-hidden * {
+    animation-play-state: paused !important;
   }
 
   .island-surface.expanded,

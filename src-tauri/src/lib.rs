@@ -3,6 +3,8 @@ mod clipboard;
 mod dev_hub;
 mod dev_ipc;
 mod drop_shelf;
+#[cfg(target_os = "linux")]
+mod fullscreen;
 mod git;
 mod hardware;
 mod media;
@@ -14,12 +16,21 @@ mod todo;
 mod prayer;
 mod meetings;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     Emitter, Manager, PhysicalPosition, PhysicalSize, Position, Size, State, WebviewWindow,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+/// A monitor in X11 root-window (physical) coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonitorRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
 
 pub struct AppState {
     pub current_monitor_name: Mutex<Option<String>>,
@@ -31,6 +42,9 @@ pub struct AppState {
     pub last_programmatic_pos: Mutex<Option<(i32, i32, std::time::Instant)>>,
     pub pending_user_pos: Mutex<Option<(f64, f64, Option<String>, std::time::Instant)>>,
     pub is_user_dragging: AtomicBool,
+    pub island_monitor_rect: Mutex<Option<MonitorRect>>,
+    pub island_x11_id: AtomicU32,
+    pub fullscreen_hidden: AtomicBool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -204,6 +218,12 @@ fn resize_and_center_island(
     height: f64,
     top_margin: f64,
 ) -> Result<(), String> {
+    // While hidden over fullscreen, ignore resize/move requests (notifications,
+    // agent events, media changes) so the window cannot be mapped again.
+    if state.fullscreen_hidden.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+
     // 1. If user is actively dragging the window with mouse right now, don't move it
     let is_actively_dragging = state.is_user_dragging.load(Ordering::SeqCst) || {
         let lock = state.pending_user_pos.lock().unwrap();
@@ -237,6 +257,19 @@ fn resize_and_center_island(
         .ok_or_else(|| "No monitor detected".to_string())?;
 
     let scale_factor = monitor.scale_factor();
+
+    // Remember which monitor the island lives on so fullscreen detection can
+    // decide per monitor instead of per focused window.
+    {
+        let monitor_pos = monitor.position();
+        let monitor_size = monitor.size();
+        *state.island_monitor_rect.lock().unwrap() = Some(MonitorRect {
+            x: monitor_pos.x,
+            y: monitor_pos.y,
+            width: monitor_size.width,
+            height: monitor_size.height,
+        });
+    }
 
     let target_physical_width = (FIXED_WINDOW_WIDTH * scale_factor).round() as u32;
     let target_physical_height = (FIXED_WINDOW_HEIGHT * scale_factor).round() as u32;
@@ -590,6 +623,11 @@ fn get_settings() -> settings::IslandSettings {
 }
 
 #[tauri::command]
+fn get_fullscreen_hidden(state: State<'_, AppState>) -> bool {
+    state.fullscreen_hidden.load(Ordering::SeqCst)
+}
+
+#[tauri::command]
 fn save_settings(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -613,6 +651,12 @@ fn save_settings(
     settings::save_settings_to_disk(&settings)?;
     // Re-register shortcuts in case they changed
     apply_global_shortcuts(&app);
+    // Re-evaluate fullscreen visibility with the new setting right away.
+    #[cfg(target_os = "linux")]
+    {
+        let refresh_handle = app.clone();
+        std::thread::spawn(move || fullscreen::refresh(&refresh_handle));
+    }
     Ok(())
 }
 
@@ -1128,6 +1172,9 @@ pub fn run() {
             last_programmatic_pos: Mutex::new(None),
             pending_user_pos: Mutex::new(None),
             is_user_dragging: AtomicBool::new(false),
+            island_monitor_rect: Mutex::new(None),
+            island_x11_id: AtomicU32::new(0),
+            fullscreen_hidden: AtomicBool::new(false),
         })
         .on_window_event(|window, event| {
             match event {
@@ -1252,6 +1299,25 @@ pub fn run() {
                 let state = app.state::<AppState>();
                 let init_settings = settings::load_settings_from_disk();
                 let _ = resize_and_center_island(window, state, 340.0, 52.0, init_settings.top_margin);
+
+                // Start the event-driven X11 fullscreen watcher once the
+                // island monitor rect is known.
+                #[cfg(target_os = "linux")]
+                {
+                    use gtk::prelude::*;
+
+                    let xid = app
+                        .get_webview_window("main")
+                        .and_then(|w| w.gtk_window().ok())
+                        .and_then(|w| w.window())
+                        .and_then(|w| w.downcast::<gdkx11::X11Window>().ok())
+                        .map(|w| w.xid() as u32)
+                        .unwrap_or(0);
+                    app.state::<AppState>()
+                        .island_x11_id
+                        .store(xid, Ordering::SeqCst);
+                    fullscreen::start(app.handle().clone(), xid);
+                }
             }
 
             // Background worker: Fast debounce commit for manual window dragging (Alt+drag or native drag)
@@ -1395,6 +1461,7 @@ pub fn run() {
             set_agent_status,
             set_build_status,
             get_settings,
+            get_fullscreen_hidden,
             save_settings,
             submit_review_decision,
             get_git_status,

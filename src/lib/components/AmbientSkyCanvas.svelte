@@ -14,6 +14,7 @@
 
   // Active theme calculation
   const enabled = $derived(islandState.settings.ambient_sky_enabled ?? true);
+  const paused = $derived(islandState.isFullscreenHidden);
   const userTheme = $derived<SkyTheme>(islandState.settings.ambient_sky_theme ?? 'auto');
   const intensity = $derived<SkyIntensity>(islandState.settings.ambient_sky_intensity ?? 'subtle');
   const frameRate = $derived<SkyFps>(
@@ -218,7 +219,7 @@
 
   function render(time: number) {
     animId = null;
-    if (!canvasEl || !enabled || document.hidden) return;
+    if (!canvasEl || !enabled || paused || document.hidden) return;
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
@@ -261,7 +262,7 @@
   }
 
   function startAnimation() {
-    if (animId === null && canvasEl && enabled && !document.hidden) {
+    if (animId === null && canvasEl && enabled && !paused && !document.hidden) {
       lastRenderTime = 0;
       animId = requestAnimationFrame(render);
     }
@@ -518,10 +519,11 @@
     const _t = activeTheme;
     const _enabled = enabled;
     const _fps = frameRate;
+    const _paused = paused;
     if (canvasEl) {
       resizeCanvas();
     }
-    if (enabled && !document.hidden) {
+    if (enabled && !paused && !document.hidden) {
       startAnimation();
     } else {
       stopAnimation();

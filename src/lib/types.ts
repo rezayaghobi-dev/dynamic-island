@@ -199,6 +199,7 @@ export interface IslandSettings {
   hover_delay_ms: number;
   leave_delay_ms: number;
   inactivity_timeout_s: number;
+  hide_over_fullscreen: boolean;
   top_margin: number;
   horizontal_position: HorizontalPosition;
   x_offset: number;
