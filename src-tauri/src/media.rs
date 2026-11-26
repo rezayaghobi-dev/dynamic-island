@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "linux")]
-use mpris::{PlaybackStatus, PlayerFinder};
+use dbus::Message;
+#[cfg(target_os = "linux")]
+use dbus::arg::RefArg;
+#[cfg(target_os = "linux")]
+use dbus::ffidisp::Connection;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MediaMetadata {
@@ -16,51 +20,154 @@ pub struct MediaMetadata {
 }
 
 #[cfg(target_os = "linux")]
-pub fn get_active_player_metadata() -> Option<MediaMetadata> {
-    let finder = PlayerFinder::new().ok()?;
+const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
+#[cfg(target_os = "linux")]
+const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
+#[cfg(target_os = "linux")]
+const MPRIS_PLAYER_IFACE: &str = "org.mpris.MediaPlayer2.Player";
+#[cfg(target_os = "linux")]
+const MPRIS_ROOT_IFACE: &str = "org.mpris.MediaPlayer2";
+#[cfg(target_os = "linux")]
+const DBUS_TIMEOUT_MS: i32 = 800;
 
-    // First try find_active, fallback to the first running player
-    let player = finder
-        .find_active()
-        .ok()
-        .or_else(|| finder.find_all().ok()?.into_iter().next())?;
+#[cfg(target_os = "linux")]
+struct PlayerProps {
+    bus: String,
+    props: dbus::arg::PropMap,
+    root: dbus::arg::PropMap,
+}
 
-    let identity = player.identity().to_string();
-    let status = match player.get_playback_status().unwrap_or(PlaybackStatus::Stopped) {
-        PlaybackStatus::Playing => "Playing".to_string(),
-        PlaybackStatus::Paused => "Paused".to_string(),
-        PlaybackStatus::Stopped => "Stopped".to_string(),
+#[cfg(target_os = "linux")]
+fn player_buses(conn: &Connection) -> Vec<String> {
+    let message = match Message::new_method_call(
+        "org.freedesktop.DBus",
+        "/",
+        "org.freedesktop.DBus",
+        "ListNames",
+    ) {
+        Ok(message) => message,
+        Err(_) => return Vec::new(),
     };
+    let reply = match conn.send_with_reply_and_block(message, DBUS_TIMEOUT_MS) {
+        Ok(reply) => reply,
+        Err(_) => return Vec::new(),
+    };
+    let names: dbus::arg::Array<'_, &str, _> = match reply.read1() {
+        Ok(names) => names,
+        Err(_) => return Vec::new(),
+    };
+    let mut buses: Vec<String> = names
+        .filter(|name| name.starts_with(MPRIS_PREFIX))
+        .map(str::to_owned)
+        .collect();
+    buses.sort();
+    buses
+}
 
-    let metadata = player.get_metadata().ok();
-    let title = metadata
-        .as_ref()
-        .and_then(|m| m.title())
-        .unwrap_or("Unknown Track")
-        .to_string();
+#[cfg(target_os = "linux")]
+fn get_all(conn: &Connection, bus: &str, interface: &str) -> Option<dbus::arg::PropMap> {
+    let message =
+        Message::new_method_call(bus, MPRIS_PATH, "org.freedesktop.DBus.Properties", "GetAll")
+            .ok()?
+            .append1(interface);
+    let reply = conn
+        .send_with_reply_and_block(message, DBUS_TIMEOUT_MS)
+        .ok()?;
+    reply.read1::<dbus::arg::PropMap>().ok()
+}
 
-    let artist = metadata
-        .as_ref()
-        .and_then(|m| m.artists())
-        .map(|a| a.join(", "))
-        .unwrap_or_else(|| "Unknown Artist".to_string());
+#[cfg(target_os = "linux")]
+fn read_players(conn: &Connection) -> Vec<PlayerProps> {
+    player_buses(conn)
+        .into_iter()
+        .filter_map(|bus| {
+            let props = get_all(conn, &bus, MPRIS_PLAYER_IFACE)?;
+            let root = get_all(conn, &bus, MPRIS_ROOT_IFACE).unwrap_or_default();
+            Some(PlayerProps { bus, props, root })
+        })
+        .collect()
+}
 
-    let album = metadata
-        .as_ref()
-        .and_then(|m| m.album_name())
-        .unwrap_or("")
-        .to_string();
+#[cfg(target_os = "linux")]
+fn prop_str(props: &dbus::arg::PropMap, key: &str) -> Option<String> {
+    props
+        .get(key)
+        .and_then(|value| value.0.as_str())
+        .map(str::to_owned)
+}
 
-    let art_url = metadata.as_ref().and_then(|m| m.art_url()).map(String::from);
+#[cfg(target_os = "linux")]
+fn prop_i64(props: &dbus::arg::PropMap, key: &str) -> Option<i64> {
+    props.get(key).and_then(|value| value.0.as_i64())
+}
 
-    let length_ms = metadata
-        .as_ref()
-        .and_then(|m| m.length())
-        .map(|d| d.as_millis() as u64);
+#[cfg(target_os = "linux")]
+fn metadata_value<'a>(metadata: &'a [&'a dyn RefArg], key: &str) -> Option<&'a dyn RefArg> {
+    metadata
+        .chunks_exact(2)
+        .find(|pair| pair[0].as_str() == Some(key))
+        .map(|pair| pair[1])
+}
 
-    let position_ms = player.get_position().ok().map(|d| d.as_millis() as u64);
+#[cfg(target_os = "linux")]
+fn metadata_string(metadata: &[&dyn RefArg], key: &str) -> Option<String> {
+    metadata_value(metadata, key)
+        .and_then(|value| value.as_str())
+        .map(str::to_owned)
+}
 
-    Some(MediaMetadata {
+#[cfg(target_os = "linux")]
+fn metadata_artists(metadata: &[&dyn RefArg]) -> Option<String> {
+    let value = metadata_value(metadata, "xesam:artist")?;
+    if let Some(artist) = value.as_str() {
+        return Some(artist.to_owned());
+    }
+    // The value is a variant wrapping the actual array. as_iter() yields that
+    // inner array, whose own as_iter() yields the artist strings.
+    let array = value.as_iter()?.next()?;
+    let artists: Vec<String> = array
+        .as_iter()?
+        .filter_map(|artist| artist.as_str().map(str::to_owned))
+        .collect();
+    if artists.is_empty() {
+        None
+    } else {
+        Some(artists.join(", "))
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn metadata_fields(
+    props: &dbus::arg::PropMap,
+) -> (String, String, String, Option<String>, Option<u64>) {
+    let metadata: Vec<&dyn RefArg> = props
+        .get("Metadata")
+        .and_then(|value| value.0.as_iter())
+        .map(|iter| iter.collect())
+        .unwrap_or_default();
+
+    let title = metadata_string(&metadata, "xesam:title").unwrap_or_else(|| "Unknown Track".into());
+    let artist = metadata_artists(&metadata).unwrap_or_else(|| "Unknown Artist".into());
+    let album = metadata_string(&metadata, "xesam:album").unwrap_or_default();
+    let art_url = metadata_string(&metadata, "mpris:artUrl");
+    let length_ms = metadata_value(&metadata, "mpris:length")
+        .and_then(|value| value.as_i64())
+        .filter(|length| *length > 0)
+        .map(|length| length as u64 / 1_000);
+
+    (title, artist, album, art_url, length_ms)
+}
+
+#[cfg(target_os = "linux")]
+fn to_metadata(player: &PlayerProps) -> MediaMetadata {
+    let identity = prop_str(&player.root, "Identity").unwrap_or_else(|| "Unknown Player".into());
+    let status = prop_str(&player.props, "PlaybackStatus").unwrap_or_else(|| "Stopped".into());
+    let (title, artist, album, art_url, length_ms) = metadata_fields(&player.props);
+    let position_ms = prop_i64(&player.props, "Position")
+        .filter(|position| *position >= 0)
+        .map(|position| position as u64 / 1_000);
+
+    MediaMetadata {
         player_name: identity,
         title,
         artist,
@@ -69,7 +176,37 @@ pub fn get_active_player_metadata() -> Option<MediaMetadata> {
         status,
         position_ms,
         length_ms,
-    })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn has_track(player: &PlayerProps) -> bool {
+    player
+        .props
+        .get("Metadata")
+        .and_then(|value| value.0.as_iter())
+        .is_some_and(|mut iter| iter.next().is_some())
+}
+
+#[cfg(target_os = "linux")]
+fn active_player(players: &[PlayerProps]) -> Option<&PlayerProps> {
+    players
+        .iter()
+        .find(|player| prop_str(&player.props, "PlaybackStatus").as_deref() == Some("Playing"))
+        .or_else(|| {
+            players.iter().find(|player| {
+                prop_str(&player.props, "PlaybackStatus").as_deref() == Some("Paused")
+            })
+        })
+        .or_else(|| players.iter().find(|player| has_track(player)))
+        .or_else(|| players.first())
+}
+
+#[cfg(target_os = "linux")]
+pub fn get_active_player_metadata() -> Option<MediaMetadata> {
+    let conn = Connection::new_session().ok()?;
+    let players = read_players(&conn);
+    active_player(&players).map(to_metadata)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -78,22 +215,21 @@ pub fn get_active_player_metadata() -> Option<MediaMetadata> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn play_pause() -> Result<(), String> {
-    let finder = PlayerFinder::new().map_err(|e| e.to_string())?;
-    let player = finder
-        .find_active()
-        .map_err(|e| e.to_string())
-        .or_else(|_| {
-            finder
-                .find_all()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .next()
-                .ok_or_else(|| "No media players found".to_string())
-        })?;
+fn call_player_method(method: &str) -> Result<(), String> {
+    let conn = Connection::new_session().map_err(|e| e.to_string())?;
+    let players = read_players(&conn);
+    let player = active_player(&players).ok_or_else(|| "No media players found".to_string())?;
 
-    player.play_pause().map_err(|e| e.to_string())?;
+    let message = Message::new_method_call(&player.bus, MPRIS_PATH, MPRIS_PLAYER_IFACE, method)
+        .map_err(|e| e.to_string())?;
+    conn.send_with_reply_and_block(message, DBUS_TIMEOUT_MS)
+        .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub fn play_pause() -> Result<(), String> {
+    call_player_method("PlayPause")
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -103,21 +239,7 @@ pub fn play_pause() -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 pub fn next() -> Result<(), String> {
-    let finder = PlayerFinder::new().map_err(|e| e.to_string())?;
-    let player = finder
-        .find_active()
-        .map_err(|e| e.to_string())
-        .or_else(|_| {
-            finder
-                .find_all()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .next()
-                .ok_or_else(|| "No media players found".to_string())
-        })?;
-
-    player.next().map_err(|e| e.to_string())?;
-    Ok(())
+    call_player_method("Next")
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -127,21 +249,7 @@ pub fn next() -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 pub fn previous() -> Result<(), String> {
-    let finder = PlayerFinder::new().map_err(|e| e.to_string())?;
-    let player = finder
-        .find_active()
-        .map_err(|e| e.to_string())
-        .or_else(|_| {
-            finder
-                .find_all()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .next()
-                .ok_or_else(|| "No media players found".to_string())
-        })?;
-
-    player.previous().map_err(|e| e.to_string())?;
-    Ok(())
+    call_player_method("Previous")
 }
 
 #[cfg(not(target_os = "linux"))]
