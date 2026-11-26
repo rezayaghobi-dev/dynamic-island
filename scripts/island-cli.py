@@ -82,6 +82,302 @@ ANTIGRAVITY_HOOKS_JSON = """{
 }
 """
 
+DI_SECTION_BEGIN = "<!-- dynamic-island:begin -->"
+DI_SECTION_END = "<!-- dynamic-island:end -->"
+
+
+def island_cli_command():
+    """Absolute path to this CLI, so agent MCP configs do not depend on PATH."""
+    candidate = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    if candidate and os.path.exists(candidate) and os.path.basename(candidate).startswith("island-cli"):
+        return candidate
+    found = shutil.which("island-cli")
+    if found:
+        return os.path.abspath(found)
+    return "island-cli"
+
+
+def backup_file(path):
+    """Copy an existing config before modifying it. Returns the backup path or None."""
+    if not os.path.exists(path):
+        return None
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    backup = f"{path}.bak-{stamp}"
+    counter = 1
+    while os.path.exists(backup):
+        backup = f"{path}.bak-{stamp}-{counter}"
+        counter += 1
+    shutil.copy2(path, backup)
+    return backup
+
+
+def upsert_marked_section(path, content):
+    """Add or replace only our marked block in a markdown file; never overwrite the file."""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+
+    section = f"{DI_SECTION_BEGIN}\n{content.rstrip()}\n{DI_SECTION_END}\n"
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(section)
+        return "created"
+
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+
+    start = text.find(DI_SECTION_BEGIN)
+    end = text.find(DI_SECTION_END, start) if start != -1 else -1
+    if start != -1 and end != -1:
+        tail = text[end + len(DI_SECTION_END):].lstrip("\n")
+        new_text = text[:start] + section + ("\n" + tail if tail else "")
+    else:
+        new_text = text.rstrip() + "\n\n" + section
+
+    if new_text == text:
+        return "unchanged"
+    backup_file(path)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(new_text)
+    return "updated"
+
+
+def remove_marked_section(path):
+    """Remove only our marked block, leaving the rest of the file intact."""
+    if not os.path.exists(path):
+        return False
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+    start = text.find(DI_SECTION_BEGIN)
+    end = text.find(DI_SECTION_END, start) if start != -1 else -1
+    if start == -1 or end == -1:
+        return False
+
+    remaining = text[:start] + text[end + len(DI_SECTION_END):]
+    remaining = remaining.strip()
+    backup_file(path)
+    if remaining:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(remaining + "\n")
+    else:
+        os.remove(path)
+    return True
+
+
+# --- Minimal JSONC editing helpers (preserve comments and formatting) ---
+
+def _skip_ws_comments(text, i):
+    while i < len(text):
+        c = text[i]
+        if c in " \t\r\n":
+            i += 1
+        elif c == "/" and i + 1 < len(text) and text[i + 1] == "/":
+            newline = text.find("\n", i + 2)
+            i = len(text) if newline == -1 else newline + 1
+        elif c == "/" and i + 1 < len(text) and text[i + 1] == "*":
+            close = text.find("*/", i + 2)
+            i = len(text) if close == -1 else close + 2
+        else:
+            break
+    return i
+
+
+def _scan_string(text, i):
+    """i points at the opening quote; return the index just past the closing quote."""
+    i += 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == '"':
+            return i + 1
+        else:
+            i += 1
+    return len(text)
+
+
+def _find_matching(text, open_idx):
+    if open_idx >= len(text) or text[open_idx] not in "{[":
+        return -1
+    closing = "}" if text[open_idx] == "{" else "]"
+    depth = 0
+    i = open_idx
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            i = _scan_string(text, i)
+            continue
+        if c == "/" and i + 1 < len(text) and text[i + 1] == "/":
+            newline = text.find("\n", i + 2)
+            i = len(text) if newline == -1 else newline + 1
+            continue
+        if c == "/" and i + 1 < len(text) and text[i + 1] == "*":
+            close = text.find("*/", i + 2)
+            i = len(text) if close == -1 else close + 2
+            continue
+        if c == text[open_idx]:
+            depth += 1
+        elif c == closing:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _find_value_end(text, start):
+    start = _skip_ws_comments(text, start)
+    if start >= len(text):
+        return start
+    if text[start] in "{[":
+        close = _find_matching(text, start)
+        return len(text) if close == -1 else close + 1
+    if text[start] == '"':
+        return _scan_string(text, start)
+    i = start
+    while i < len(text) and text[i] not in ",}]":
+        if text[i] == "/" and i + 1 < len(text) and text[i + 1] in "/*":
+            break
+        i += 1
+    return i
+
+
+def _direct_object_entries(text, obj_start):
+    """Yield (key, key_start, key_end, value_start, value_end) for direct children."""
+    close = _find_matching(text, obj_start)
+    if close == -1:
+        return
+    i = obj_start + 1
+    while i < close:
+        i = _skip_ws_comments(text, i)
+        if i >= close:
+            break
+        if text[i] != '"':
+            i += 1
+            continue
+        key_start = i
+        key_end = _scan_string(text, i)
+        key = json.loads(text[key_start:key_end])
+        colon = _skip_ws_comments(text, key_end)
+        if colon < close and text[colon] == ":":
+            value_start = _skip_ws_comments(text, colon + 1)
+            value_end = _find_value_end(text, value_start)
+            yield key, key_start, key_end, value_start, value_end
+            i = _skip_ws_comments(text, value_end)
+            if i < close and text[i] == ",":
+                i += 1
+        else:
+            i = key_end
+
+
+def _find_entry(text, obj_start, key):
+    for entry in _direct_object_entries(text, obj_start):
+        if entry[0] == key:
+            return entry
+    return None
+
+
+def _insert_object_entry(text, obj_start, key, value_text):
+    if _find_entry(text, obj_start, key):
+        return text, False
+    close = _find_matching(text, obj_start)
+    if close == -1:
+        return text, False
+
+    entries = list(_direct_object_entries(text, obj_start))
+    if entries:
+        # Put the separator right after the last value so trailing comments stay attached.
+        last_value_end = entries[-1][4]
+        text = text[:last_value_end] + "," + text[last_value_end:]
+        close = _find_matching(text, obj_start)
+
+    line_start = text.rfind("\n", 0, close) + 1
+    close_indent = text[line_start:close]
+    if close_indent.strip(" \t"):
+        close_indent = ""
+    entry_indent = (close_indent + "  ") if close_indent else "  "
+    indented = value_text.replace("\n", "\n" + entry_indent)
+    entry = f'"{key}": {indented}'
+
+    head = text[:close].rstrip()
+    tail = text[close:]
+    return head + "\n" + entry_indent + entry + "\n" + close_indent + tail, True
+
+
+def _find_comma_between(text, start, end):
+    """Find a comma outside strings/comments in a range, or -1."""
+    i = start
+    while i < end:
+        c = text[i]
+        if c == '"':
+            i = _scan_string(text, i)
+            continue
+        if c == "/" and i + 1 < end and text[i + 1] == "/":
+            newline = text.find("\n", i + 2)
+            i = end if newline == -1 or newline > end else newline + 1
+            continue
+        if c == "/" and i + 1 < end and text[i + 1] == "*":
+            close = text.find("*/", i + 2)
+            i = end if close == -1 or close > end else close + 2
+            continue
+        if c == ",":
+            return i
+        i += 1
+    return -1
+
+
+def _remove_object_entry(text, obj_start, key):
+    entries = list(_direct_object_entries(text, obj_start))
+    index = next((i for i, entry in enumerate(entries) if entry[0] == key), -1)
+    if index == -1:
+        return text, False
+
+    _, key_start, _, _, value_end = entries[index]
+    if index > 0:
+        # Drop the separator, but keep any comment that sat between it and our entry.
+        comma_idx = _find_comma_between(text, entries[index - 1][4], key_start)
+        if comma_idx != -1:
+            text = text[:comma_idx] + text[comma_idx + 1:]
+            key_start -= 1
+            value_end -= 1
+        start = text.rfind("\n", 0, key_start) + 1
+        if start > 0 and text[start - 1] == "\n":
+            start -= 1
+        new_text = text[:start] + text[value_end:]
+    else:
+        start = text.rfind("\n", 0, key_start) + 1
+        if start > 0 and text[start - 1] == "\n":
+            start -= 1
+        close = _find_matching(text, obj_start)
+        next_start = entries[1][1] if len(entries) > 1 else close
+        comma_idx = _find_comma_between(text, value_end, next_start)
+        end = comma_idx + 1 if comma_idx != -1 else value_end
+        while end < next_start and text[end] in " \t\r\n":
+            end += 1
+        new_text = text[:start] + text[end:]
+    return new_text, True
+
+
+def _strip_jsonc(text):
+    out = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            end = _scan_string(text, i)
+            out.append(text[i:end])
+            i = end
+        elif c == "/" and i + 1 < len(text) and text[i + 1] == "/":
+            newline = text.find("\n", i + 2)
+            i = len(text) if newline == -1 else newline + 1
+        elif c == "/" and i + 1 < len(text) and text[i + 1] == "*":
+            close = text.find("*/", i + 2)
+            i = len(text) if close == -1 else close + 2
+        else:
+            out.append(c)
+            i += 1
+    import re
+    return re.sub(r",\s*([}\]])", r"\1", "".join(out))
+
 def get_socket_path():
     if sys.platform == "win32":
         return os.path.join(tempfile.gettempdir(), "dynamic-island.sock")
@@ -1097,38 +1393,74 @@ def install_cursor(scope):
         print(f"✓ Cursor: Added workspace rules to {rules_file}")
         return True
 
+def _write_claude_mcp_json(claude_json, command):
+    """Fallback when the `claude` CLI is unavailable: edit ~/.claude.json directly."""
+    cdata = {}
+    if os.path.exists(claude_json):
+        try:
+            with open(claude_json, "r", encoding="utf-8") as f:
+                cdata = json.load(f)
+        except Exception as e:
+            print(f"  Note: Could not parse {claude_json}; left it untouched: {e}")
+            return False
+    if not isinstance(cdata, dict):
+        print(f"  Note: {claude_json} is not a JSON object; left it untouched.")
+        return False
+
+    servers = cdata.get("mcpServers")
+    if not isinstance(servers, dict):
+        servers = {}
+        cdata["mcpServers"] = servers
+    servers["dynamic-island"] = {"command": command, "args": ["mcp"]}
+
+    if os.path.exists(claude_json):
+        backup_file(claude_json)
+    with open(claude_json, "w", encoding="utf-8") as f:
+        json.dump(cdata, f, indent=2)
+        f.write("\n")
+    print(f"✓ Claude Code: Registered MCP server in {claude_json}")
+    return True
+
+
 def install_claude(scope):
     if scope == "global":
         claude_dir = os.path.expanduser("~/.claude")
         os.makedirs(claude_dir, exist_ok=True)
 
+        command = island_cli_command()
         claude_json = os.path.expanduser("~/.claude.json")
-        if os.path.exists(claude_json):
-            try:
-                with open(claude_json, "r") as f:
-                    cdata = json.load(f)
-                if "mcpServers" not in cdata or not isinstance(cdata["mcpServers"], dict):
-                    cdata["mcpServers"] = {}
-                cdata["mcpServers"]["dynamic-island"] = {
-                    "command": "island-cli",
-                    "args": ["mcp"]
-                }
-                with open(claude_json, "w") as f:
-                    json.dump(cdata, f, indent=2)
-                print(f"✓ Claude Code: Registered MCP server in {claude_json}")
-            except Exception as e:
-                print(f"  Note: Could not update ~/.claude.json: {e}")
+        registered = False
+        claude_exe = shutil.which("claude")
+        if claude_exe:
+            if os.path.exists(claude_json):
+                backup_file(claude_json)
+            # Remove an older entry first so a repeated install stays idempotent.
+            subprocess.run(
+                [claude_exe, "mcp", "remove", "dynamic-island", "--scope", "user"],
+                capture_output=True, text=True, timeout=20,
+            )
+            result = subprocess.run(
+                [claude_exe, "mcp", "add", "--scope", "user", "dynamic-island", "--", command, "mcp"],
+                capture_output=True, text=True, timeout=20,
+            )
+            if result.returncode == 0:
+                print("✓ Claude Code: Registered MCP server with `claude mcp add --scope user`")
+                registered = True
+            else:
+                detail = (result.stderr or result.stdout or "unknown error").strip().splitlines()[-1]
+                print(f"  Note: `claude mcp add` failed ({detail}); updating ~/.claude.json directly.")
+
+        if not registered:
+            _write_claude_mcp_json(claude_json, command)
 
         rules_file = os.path.join(claude_dir, "CLAUDE.md")
-        with open(rules_file, "w") as f:
-            f.write(AGENT_GUIDELINES_MD)
-        print(f"✓ Claude Code: Added global guidelines to {rules_file}")
+        status = upsert_marked_section(rules_file, AGENT_GUIDELINES_MD)
+        print(f"✓ Claude Code: Guidelines section {status} in {rules_file}")
         return True
     else:
         rules_file = os.path.abspath("CLAUDE.md")
-        with open(rules_file, "w") as f:
-            f.write(AGENT_GUIDELINES_MD)
-        print(f"✓ Claude Code: Added project guidelines to {rules_file}")
+        status = upsert_marked_section(rules_file, AGENT_GUIDELINES_MD)
+        print(f"✓ Claude Code: Guidelines section {status} in {rules_file}")
         return True
 
 def install_windsurf(scope):
@@ -1172,12 +1504,107 @@ def install_windsurf(scope):
         print(f"✓ Windsurf: Added workspace rules to {rules_file}")
         return True
 
+def _opencode_config_path(scope):
+    if scope == "global":
+        base = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode")
+        for name in ("opencode.jsonc", "opencode.json"):
+            candidate = os.path.join(base, name)
+            if os.path.exists(candidate):
+                return candidate
+        return os.path.join(base, "opencode.jsonc")
+    for name in ("opencode.jsonc", "opencode.json"):
+        candidate = os.path.abspath(name)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.abspath("opencode.jsonc")
+
+
+def _opencode_uses_servers_key():
+    """OpenCode v2 nests servers under mcp.servers; v1 puts them directly under mcp."""
+    exe = shutil.which("opencode")
+    if not exe:
+        return False
+    try:
+        result = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10)
+        version = (result.stdout or "").strip().splitlines()[0] if result.stdout.strip() else ""
+        major = int(version.lstrip("v").split(".")[0])
+        return major >= 2
+    except Exception:
+        return False
+
+
+def _opencode_register_mcp(config_path, command):
+    if os.path.exists(config_path):
+        with open(config_path, "r", encoding="utf-8") as f:
+            text = f.read()
+    else:
+        text = '{\n  "$schema": "opencode.ai/config.json"\n}\n'
+
+    top = _skip_ws_comments(text, 0)
+    if top >= len(text) or text[top] != "{":
+        print(f"  Note: {config_path} is not a JSON object; left it untouched.")
+        return False
+
+    mcp_entry = _find_entry(text, top, "mcp")
+    if mcp_entry:
+        mcp_start = mcp_entry[3]
+        if text[mcp_start] != "{":
+            print(f"  Note: 'mcp' in {config_path} is not an object; left it untouched.")
+            return False
+        servers_entry = _find_entry(text, mcp_start, "servers")
+        if servers_entry and text[servers_entry[3]] == "{":
+            target = servers_entry[3]
+        else:
+            target = mcp_start
+    else:
+        target = None
+
+    server_value = json.dumps(
+        {"type": "local", "command": [command, "mcp"], "enabled": True},
+        indent=2,
+    )
+
+    if target is None:
+        if _opencode_uses_servers_key():
+            mcp_value = json.dumps({"servers": {"dynamic-island": json.loads(server_value)}}, indent=2)
+        else:
+            mcp_value = json.dumps({"dynamic-island": json.loads(server_value)}, indent=2)
+        new_text, changed = _insert_object_entry(text, top, "mcp", mcp_value)
+    else:
+        new_text, changed = _insert_object_entry(text, target, "dynamic-island", server_value)
+
+    if not changed:
+        print(f"✓ OpenCode: MCP server already present in {config_path} (left unchanged)")
+        return True
+
+    try:
+        json.loads(_strip_jsonc(new_text))
+    except Exception as e:
+        print(f"  Note: Refusing to write invalid JSON/JSONC to {config_path}: {e}")
+        return False
+
+    if os.path.exists(config_path):
+        backup_file(config_path)
+    else:
+        os.makedirs(os.path.dirname(config_path), exist_ok=True)
+    with open(config_path, "w", encoding="utf-8") as f:
+        f.write(new_text)
+    print(f"✓ OpenCode: Registered MCP server in {config_path}")
+    return True
+
+
 def install_opencode(scope):
-    rules_file = os.path.expanduser("~/.config/opencode/rules.md") if scope == "global" else os.path.abspath("OPENCODE.md")
-    os.makedirs(os.path.dirname(rules_file), exist_ok=True)
-    with open(rules_file, "w") as f:
-        f.write(AGENT_GUIDELINES_MD)
-    print(f"✓ OpenCode: Added instructions to {rules_file}")
+    command = island_cli_command()
+    config_path = _opencode_config_path(scope)
+    _opencode_register_mcp(config_path, command)
+
+    rules_file = (
+        os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode", "AGENTS.md")
+        if scope == "global"
+        else os.path.abspath("AGENTS.md")
+    )
+    status = upsert_marked_section(rules_file, AGENT_GUIDELINES_MD)
+    print(f"✓ OpenCode: Guidelines section {status} in {rules_file}")
     return True
 
 def cmd_install(args):
@@ -1236,17 +1663,71 @@ def cmd_uninstall(args):
             except Exception:
                 pass
     elif target in ("claude", "claudecode"):
-        claude_json = os.path.expanduser("~/.claude.json")
-        if os.path.exists(claude_json):
+        if scope == "global":
+            claude_json = os.path.expanduser("~/.claude.json")
+            claude_exe = shutil.which("claude")
+            removed = False
+            if claude_exe:
+                if os.path.exists(claude_json):
+                    backup_file(claude_json)
+                result = subprocess.run(
+                    [claude_exe, "mcp", "remove", "dynamic-island", "--scope", "user"],
+                    capture_output=True, text=True, timeout=20,
+                )
+                if result.returncode == 0:
+                    print("✓ Claude Code: Removed MCP server with `claude mcp remove --scope user`")
+                    removed = True
+            if not removed and os.path.exists(claude_json):
+                try:
+                    with open(claude_json, "r") as f:
+                        d = json.load(f)
+                    servers = d.get("mcpServers")
+                    if isinstance(servers, dict) and "dynamic-island" in servers:
+                        servers.pop("dynamic-island", None)
+                        backup_file(claude_json)
+                        with open(claude_json, "w") as f:
+                            json.dump(d, f, indent=2)
+                            f.write("\n")
+                        print(f"✓ Removed dynamic-island from {claude_json}")
+                except Exception as e:
+                    print(f"  Note: Could not update {claude_json}: {e}")
+            rules_file = os.path.expanduser("~/.claude/CLAUDE.md")
+            if remove_marked_section(rules_file):
+                print(f"✓ Removed dynamic-island section from {rules_file}")
+        else:
+            rules_file = os.path.abspath("CLAUDE.md")
+            if remove_marked_section(rules_file):
+                print(f"✓ Removed dynamic-island section from {rules_file}")
+    elif target in ("opencode", "openhands", "aider"):
+        config_path = _opencode_config_path(scope)
+        if os.path.exists(config_path):
             try:
-                with open(claude_json, "r") as f:
-                    d = json.load(f)
-                d.get("mcpServers", {}).pop("dynamic-island", None)
-                with open(claude_json, "w") as f:
-                    json.dump(d, f, indent=2)
-                print(f"✓ Removed dynamic-island from {claude_json}")
-            except Exception:
-                pass
+                with open(config_path, "r", encoding="utf-8") as f:
+                    text = f.read()
+                top = _skip_ws_comments(text, 0)
+                new_text = text
+                if top < len(text) and text[top] == "{":
+                    mcp_entry = _find_entry(text, top, "mcp")
+                    if mcp_entry and text[mcp_entry[3]] == "{":
+                        mcp_start = mcp_entry[3]
+                        servers_entry = _find_entry(text, mcp_start, "servers")
+                        target_obj = servers_entry[3] if servers_entry and text[servers_entry[3]] == "{" else mcp_start
+                        new_text, changed = _remove_object_entry(text, target_obj, "dynamic-island")
+                        if changed:
+                            json.loads(_strip_jsonc(new_text))
+                            backup_file(config_path)
+                            with open(config_path, "w", encoding="utf-8") as f:
+                                f.write(new_text)
+                            print(f"✓ Removed dynamic-island from {config_path}")
+            except Exception as e:
+                print(f"  Note: Could not update {config_path}: {e}")
+        rules_file = (
+            os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode", "AGENTS.md")
+            if scope == "global"
+            else os.path.abspath("AGENTS.md")
+        )
+        if remove_marked_section(rules_file):
+            print(f"✓ Removed dynamic-island section from {rules_file}")
     elif target in ("windsurf", "codeium"):
         p = os.path.expanduser("~/.codeium/windsurf/mcp_config.json")
         if os.path.exists(p):
@@ -1267,6 +1748,8 @@ def cmd_uninstall(args):
         args.target = "claude"
         cmd_uninstall(args)
         args.target = "windsurf"
+        cmd_uninstall(args)
+        args.target = "opencode"
         cmd_uninstall(args)
     return 0
 
