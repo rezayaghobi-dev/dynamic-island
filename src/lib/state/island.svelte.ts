@@ -110,6 +110,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   ambient_sky_enabled: true,
   ambient_sky_theme: 'space',
   ambient_sky_intensity: 'subtle',
+  ambient_sky_fps: 120,
   weather_city: null,
   mascot_enabled: true,
   mascot_type: 'cat',

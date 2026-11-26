@@ -55,6 +55,7 @@ export interface AudioSpectrumData {
 
 export type SkyTheme = 'auto' | 'space' | 'stars' | 'rain' | 'sakura' | 'clouds' | 'snow';
 export type SkyIntensity = 'subtle' | 'medium' | 'vivid';
+export type SkyFps = 30 | 60 | 120;
 export type MascotType = 'cat' | 'duck' | 'robot' | 'fox';
 export type MascotState = 'sleeping' | 'music' | 'typing' | 'agent' | 'alert' | 'petting';
 
@@ -231,6 +232,7 @@ export interface IslandSettings {
   ambient_sky_enabled?: boolean;
   ambient_sky_theme?: SkyTheme;
   ambient_sky_intensity?: SkyIntensity;
+  ambient_sky_fps?: SkyFps;
   weather_city?: string | null;
   mascot_enabled?: boolean;
   mascot_type?: MascotType;

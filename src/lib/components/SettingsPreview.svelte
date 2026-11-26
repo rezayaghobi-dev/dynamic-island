@@ -978,6 +978,43 @@
           </div>
         </div>
 
+        <!-- Sky Animation Frame Rate -->
+        <div class="setting-item">
+          <div class="setting-info">
+            <span class="setting-name">Animation Frame Rate</span>
+            <span class="setting-desc">Smoother motion at higher rates; capped by your display refresh rate</span>
+          </div>
+          <div class="position-segmented" style="max-width: 240px;">
+            <button
+              type="button"
+              class="position-btn"
+              class:active={(settings.ambient_sky_fps ?? 120) === 30}
+              onclick={() => islandState.updateSettings({ ambient_sky_fps: 30 })}
+              title="30 FPS (lowest CPU use)"
+            >
+              <span class="pos-label">30 FPS</span>
+            </button>
+            <button
+              type="button"
+              class="position-btn"
+              class:active={(settings.ambient_sky_fps ?? 120) === 60}
+              onclick={() => islandState.updateSettings({ ambient_sky_fps: 60 })}
+              title="60 FPS (balanced)"
+            >
+              <span class="pos-label">60 FPS</span>
+            </button>
+            <button
+              type="button"
+              class="position-btn"
+              class:active={(settings.ambient_sky_fps ?? 120) === 120}
+              onclick={() => islandState.updateSettings({ ambient_sky_fps: 120 })}
+              title="120 FPS (smoothest, highest CPU use)"
+            >
+              <span class="pos-label">120 FPS</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Live Weather Status Card & City Config -->
         <div class="weather-dashboard-card" class:weather-updating={islandState.isWeatherLoading && !isSavingCity}>
           {#if weather}

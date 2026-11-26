@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { islandState } from '../state/island.svelte';
-  import type { SkyTheme, SkyIntensity } from '../types';
+  import type { SkyTheme, SkyIntensity, SkyFps } from '../types';
 
   interface Props {
     isExpanded?: boolean;
@@ -16,6 +16,13 @@
   const enabled = $derived(islandState.settings.ambient_sky_enabled ?? true);
   const userTheme = $derived<SkyTheme>(islandState.settings.ambient_sky_theme ?? 'auto');
   const intensity = $derived<SkyIntensity>(islandState.settings.ambient_sky_intensity ?? 'subtle');
+  const frameRate = $derived<SkyFps>(
+    islandState.settings.ambient_sky_fps === 30 ||
+      islandState.settings.ambient_sky_fps === 60 ||
+      islandState.settings.ambient_sky_fps === 120
+      ? islandState.settings.ambient_sky_fps
+      : 120
+  );
 
   const activeTheme = $derived.by<SkyTheme>(() => {
     if (userTheme !== 'auto') return userTheme;
@@ -215,8 +222,8 @@
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
-    // 30 fps expanded, 20 fps in the compact pill to keep CPU use low.
-    const frameInterval = isExpanded ? 1000 / 30 : 1000 / 20;
+    // Frame rate is user-configurable; requestAnimationFrame still caps at the display refresh.
+    const frameInterval = 1000 / frameRate;
     if (lastRenderTime && time - lastRenderTime < frameInterval - 1) {
       animId = requestAnimationFrame(render);
       return;
@@ -299,6 +306,9 @@
 
   // 1. Cosmic Stars & Shooting Stars
   function renderStars(ctx: CanvasRenderingContext2D, w: number, h: number, time: number, dt: number) {
+    // Keep per-frame velocities consistent across 30/60/120 FPS.
+    const frameScale = dt / (1000 / 30);
+
     // Subtle cosmic nebula glow
     const grad = ctx.createRadialGradient(w * 0.8, 10, 10, w * 0.8, 10, w * 0.6);
     grad.addColorStop(0, 'rgba(99, 102, 241, 0.18)');
@@ -332,8 +342,8 @@
     for (let i = shootingStars.length - 1; i >= 0; i--) {
       const s = shootingStars[i];
       s.life += dt;
-      s.x += s.vx;
-      s.y += s.vy;
+      s.x += s.vx * frameScale;
+      s.y += s.vy * frameScale;
       const progress = s.life / s.maxLife;
       if (progress >= 1 || s.x > w || s.y > h) {
         shootingStars.splice(i, 1);
@@ -358,6 +368,8 @@
 
   // 2. Cyberpunk Neon Rain
   function renderRain(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number) {
+    const frameScale = dt / (1000 / 30);
+
     // Lightning flash
     thunderTimer += dt;
     if (thunderTimer > 8000) {
@@ -367,7 +379,7 @@
     if (thunderFlash > 0) {
       ctx.fillStyle = `rgba(129, 140, 248, ${thunderFlash * 0.25})`;
       ctx.fillRect(0, 0, w, h);
-      thunderFlash -= 0.05;
+      thunderFlash -= 0.05 * frameScale;
     }
 
     const wind = -1.5;
@@ -402,8 +414,8 @@
     // Splashes
     for (let i = splashes.length - 1; i >= 0; i--) {
       const sp = splashes[i];
-      sp.r += 0.35;
-      sp.alpha -= 0.04;
+      sp.r += 0.35 * frameScale;
+      sp.alpha -= 0.04 * frameScale;
       if (sp.alpha <= 0) {
         splashes.splice(i, 1);
         continue;
@@ -417,9 +429,11 @@
 
   // 3. Sakura Cherry Blossom Petals
   function renderSakura(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number) {
+    const frameScale = dt / (1000 / 30);
+
     for (const petal of sakuraPetals) {
       petal.phase += petal.swaySpeed * dt;
-      petal.rotation += petal.rotSpeed;
+      petal.rotation += petal.rotSpeed * frameScale;
       petal.x += (petal.vx + Math.sin(petal.phase) * 0.8) * (dt / 16);
       petal.y += petal.vy * (dt / 16);
 
@@ -503,6 +517,7 @@
     const _exp = isExpanded;
     const _t = activeTheme;
     const _enabled = enabled;
+    const _fps = frameRate;
     if (canvasEl) {
       resizeCanvas();
     }

@@ -7,6 +7,10 @@ use std::path::PathBuf;
 /// Change this one value to move the island for fresh/unset settings.
 pub const DEFAULT_TOP_MARGIN: f64 = 4.0;
 
+/// Default ambient sky animation rate. Keep in sync with DEFAULT_SETTINGS in
+/// src/lib/state/island.svelte.ts.
+pub const DEFAULT_AMBIENT_SKY_FPS: u32 = 120;
+
 fn default_top_margin() -> f64 {
     DEFAULT_TOP_MARGIN
 }
@@ -72,6 +76,10 @@ fn default_ambient_sky_theme() -> String {
 
 fn default_ambient_sky_intensity() -> String {
     "subtle".to_string()
+}
+
+fn default_ambient_sky_fps() -> u32 {
+    DEFAULT_AMBIENT_SKY_FPS
 }
 
 fn default_mascot_type() -> String {
@@ -164,6 +172,8 @@ pub struct IslandSettings {
     pub ambient_sky_theme: String,
     #[serde(default = "default_ambient_sky_intensity")]
     pub ambient_sky_intensity: String,
+    #[serde(default = "default_ambient_sky_fps")]
+    pub ambient_sky_fps: u32,
     #[serde(default)]
     pub weather_city: Option<String>,
     #[serde(default = "default_true")]
@@ -218,6 +228,7 @@ impl Default for IslandSettings {
             ambient_sky_enabled: true,
             ambient_sky_theme: "space".to_string(),
             ambient_sky_intensity: "subtle".to_string(),
+            ambient_sky_fps: DEFAULT_AMBIENT_SKY_FPS,
             weather_city: None,
             mascot_enabled: true,
             mascot_type: "cat".to_string(),
@@ -294,7 +305,12 @@ pub fn save_settings_to_disk(settings: &IslandSettings) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 pub fn is_autostart_configured() -> bool {
     std::process::Command::new("reg")
-        .args(["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "DynamicIsland"])
+        .args([
+            "query",
+            "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            "/v",
+            "DynamicIsland",
+        ])
         .output()
         .map(|out| out.status.success())
         .unwrap_or(false)
@@ -433,6 +449,7 @@ mod tests {
         assert!(s.ambient_sky_enabled);
         assert_eq!(s.ambient_sky_theme, "space");
         assert_eq!(s.ambient_sky_intensity, "subtle");
+        assert_eq!(s.ambient_sky_fps, 120);
         assert!(s.mascot_enabled);
         assert_eq!(s.mascot_type, "cat");
         assert!(s.mascot_interactive);
@@ -451,6 +468,7 @@ mod tests {
         assert!(s.ambient_sky_enabled);
         assert_eq!(s.ambient_sky_theme, "space");
         assert_eq!(s.ambient_sky_intensity, "subtle");
+        assert_eq!(s.ambient_sky_fps, 120);
         assert!(s.mascot_enabled);
         assert_eq!(s.mascot_type, "cat");
         assert!(s.mascot_interactive);
