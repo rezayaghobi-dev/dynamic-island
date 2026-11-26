@@ -3,6 +3,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 
+/// Distance from the top edge of the monitor, in logical pixels.
+/// Change this one value to move the island for fresh/unset settings.
+pub const DEFAULT_TOP_MARGIN: f64 = 4.0;
+
+fn default_top_margin() -> f64 {
+    DEFAULT_TOP_MARGIN
+}
+
 fn default_theme() -> String {
     "dark".to_string()
 }
@@ -95,6 +103,7 @@ pub struct IslandSettings {
     pub hover_delay_ms: u64,
     pub leave_delay_ms: u64,
     pub inactivity_timeout_s: u64,
+    #[serde(default = "default_top_margin")]
     pub top_margin: f64,
     #[serde(default = "default_horizontal_position")]
     pub horizontal_position: String,
@@ -176,7 +185,7 @@ impl Default for IslandSettings {
             hover_delay_ms: 220,
             leave_delay_ms: 450,
             inactivity_timeout_s: 12,
-            top_margin: 12.0,
+            top_margin: DEFAULT_TOP_MARGIN,
             horizontal_position: "center".to_string(),
             x_offset: 0.0,
             show_system_in_pill: true,
@@ -409,7 +418,7 @@ mod tests {
         assert_eq!(s.hover_delay_ms, 220);
         assert_eq!(s.leave_delay_ms, 450);
         assert_eq!(s.inactivity_timeout_s, 12);
-        assert_eq!(s.top_margin, 12.0);
+        assert_eq!(s.top_margin, DEFAULT_TOP_MARGIN);
         assert!(s.show_ports_in_pill);
         assert!(s.show_docker_in_pill);
         assert!(s.show_todo_in_pill);

@@ -76,7 +76,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   hover_delay_ms: 220,
   leave_delay_ms: 450,
   inactivity_timeout_s: 12,
-  top_margin: 12.0,
+  // Keep in sync with DEFAULT_TOP_MARGIN in src-tauri/src/settings.rs.
+  top_margin: 4.0,
   horizontal_position: 'center',
   x_offset: 0,
   show_system_in_pill: true,
