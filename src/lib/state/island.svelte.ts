@@ -141,7 +141,7 @@ const SURFACE_ANIMATION_MS = 340;
 const SURFACE_ANIMATION_FPS = 60;
 
 export const BASE_DIMENSIONS: Record<IslandMode, IslandDimensions> = {
-  idle: { width: 340, height: 52 },
+  idle: { width: 330, height: 48 },
   expanded: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
   agent: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
   media: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
@@ -489,19 +489,19 @@ class IslandStore {
 
   get targetWidth(): number {
     if (this.mode === 'idle' || this.isCollapsing) {
-      if (this.isMeetingActive) return 340;
+      if (this.isMeetingActive) return 330;
       const active = this.activePillModule;
-      if (active === 'focus') return 340;
-      if (active === 'agent') return 340;
-      if (active === 'editor') return 340;
-      if (active === 'prayer') return 330;
-      if (active === 'build') return 330;
-      if (active === 'media') return 330;
-      if (active === 'git') return 330;
-      if (this.isMicMuted && this.settings.show_mic_in_pill) return 320;
-      if (this.shelfCount > 0 && this.settings.show_shelf_in_pill) return 320;
-      if (this.pendingTodosCount > 0 && this.settings.show_todo_in_pill) return 320;
-      return 300;
+      if (active === 'focus') return 330;
+      if (active === 'agent') return 330;
+      if (active === 'editor') return 330;
+      if (active === 'prayer') return 320;
+      if (active === 'build') return 320;
+      if (active === 'media') return 320;
+      if (active === 'git') return 320;
+      if (this.isMicMuted && this.settings.show_mic_in_pill) return 310;
+      if (this.shelfCount > 0 && this.settings.show_shelf_in_pill) return 310;
+      if (this.pendingTodosCount > 0 && this.settings.show_todo_in_pill) return 310;
+      return 290;
     }
     if (this.mode === 'notification') {
       return 420;
@@ -511,7 +511,7 @@ class IslandStore {
 
   get targetHeight(): number {
     if (this.mode === 'idle' || this.isCollapsing) {
-      return 52;
+      return 48;
     }
     if (this.mode === 'notification') {
       return 96;

@@ -1253,7 +1253,7 @@
     top: 0;
     left: 0;
     width: 100%;
-    height: 52px;
+    height: 48px;
     padding: 0 14px;
     opacity: 0;
     pointer-events: none;
