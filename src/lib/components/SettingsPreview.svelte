@@ -172,22 +172,6 @@
     });
   }
 
-  function handleToggleHover() {
-    islandState.updateSettings({
-      hover_expand_enabled: !settings.hover_expand_enabled,
-    });
-  }
-
-  function handleHoverDelay(e: Event) {
-    const val = parseInt((e.target as HTMLInputElement).value, 10);
-    islandState.updateSettings({ hover_delay_ms: val });
-  }
-
-  function handleLeaveDelay(e: Event) {
-    const val = parseInt((e.target as HTMLInputElement).value, 10);
-    islandState.updateSettings({ leave_delay_ms: val });
-  }
-
   function handleInactivity(e: Event) {
     const val = parseInt((e.target as HTMLInputElement).value, 10);
     islandState.updateSettings({ inactivity_timeout_s: val });
@@ -450,6 +434,13 @@
 
       <div class="setting-item">
         <div class="setting-info">
+          <span class="setting-name">Click to Expand</span>
+          <span class="setting-desc">Clicking the compact pill expands the island; hovering only highlights it</span>
+        </div>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
           <span class="setting-name">Hide Over Fullscreen</span>
           <span class="setting-desc">Hide the island while the island's monitor is covered by a fullscreen app</span>
         </div>
@@ -464,65 +455,15 @@
         </button>
       </div>
 
-      <div class="setting-item">
-        <div class="setting-info">
-          <span class="setting-name">Hover to Expand</span>
-          <span class="setting-desc">Expand island automatically on cursor hover</span>
-        </div>
-        <button
-          type="button"
-          class="toggle-switch"
-          class:checked={settings.hover_expand_enabled}
-          onclick={handleToggleHover}
-          aria-label="Toggle hover to expand"
-        >
-          <span class="toggle-thumb"></span>
-        </button>
-      </div>
-
-      {#if settings.hover_expand_enabled}
-        <div class="setting-item slider-item">
-          <div class="slider-header">
-            <span class="setting-name">Hover Intent Delay</span>
-            <span class="slider-val">{settings.hover_delay_ms} ms</span>
-          </div>
-          <input
-            type="range"
-            min="100"
-            max="600"
-            step="20"
-            value={settings.hover_delay_ms}
-            oninput={handleHoverDelay}
-            class="range-slider"
-          />
-        </div>
-      {/if}
-
-      <div class="setting-item slider-item">
-        <div class="slider-header">
-          <span class="setting-name">Mouse Leave Grace Period</span>
-          <span class="slider-val">{settings.leave_delay_ms} ms</span>
-        </div>
-        <input
-          type="range"
-          min="200"
-          max="1000"
-          step="50"
-          value={settings.leave_delay_ms}
-          oninput={handleLeaveDelay}
-          class="range-slider"
-        />
-      </div>
-
       <div class="setting-item slider-item">
         <div class="slider-header">
           <span class="setting-name">Inactivity Auto-Collapse</span>
-          <span class="slider-val">{settings.inactivity_timeout_s} s</span>
+          <span class="slider-val">{settings.inactivity_timeout_s === 0 ? 'Off' : `${settings.inactivity_timeout_s} s`}</span>
         </div>
         <input
           type="range"
-          min="5"
-          max="30"
+          min="0"
+          max="60"
           step="1"
           value={settings.inactivity_timeout_s}
           oninput={handleInactivity}

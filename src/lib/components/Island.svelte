@@ -175,6 +175,26 @@
     }
   }
 
+  function handleWindowKeydown(e: KeyboardEvent) {
+    islandState.handleUserActivity();
+    if (e.key === 'Escape' && islandState.mode !== 'idle' && !islandState.isCollapsing) {
+      e.preventDefault();
+      islandState.collapse();
+    }
+  }
+
+  function handleWindowPointerDown(e: PointerEvent) {
+    islandState.handleUserActivity();
+    // Clicks outside the island surface collapse it. (Clicks that land on
+    // other apps never reach this window; those are handled by window blur.)
+    if (islandState.mode !== 'idle' && !islandState.isCollapsing) {
+      const target = e.target as Element | null;
+      if (!target?.closest('.island-surface')) {
+        islandState.collapse();
+      }
+    }
+  }
+
   function handleSurfaceClick(e: MouseEvent) {
     if (e.altKey || e.shiftKey || justFinishedDrag || isDraggingWindow) {
       justFinishedDrag = false;
@@ -314,8 +334,8 @@
 </script>
 
 <svelte:window
-  onkeydown={() => islandState.handleUserActivity()}
-  onpointerdown={() => islandState.handleUserActivity()}
+  onkeydown={handleWindowKeydown}
+  onpointerdown={handleWindowPointerDown}
   onpointerup={handleWindowPointerUp}
   onwheel={() => islandState.handleUserActivity()}
   onblur={() => {

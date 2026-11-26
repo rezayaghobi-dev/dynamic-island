@@ -15,11 +15,12 @@ A lightweight, floating desktop widget for Linux inspired by Apple's Dynamic Isl
   - Correctly calculates physical offsets for multi-monitor setups with non-`(0,0)` origins and HiDPI scaling.
 - **Window Flags:** Frameless (`decorations: false`), transparent background (`transparent: true`), `alwaysOnTop: true`, `skipTaskbar: true`, and `visibleOnAllWorkspaces: true`.
 
-### Hover-to-Expand & Focus-Lost Auto-Minimize
-- **Hover to Expand:** Hovering your mouse cursor over the compact pill for **220ms** (hover intent delay) automatically expands the island without needing a click.
-- **Leave to Collapse:** When your mouse pointer leaves the expanded island, a **450ms grace timer** starts. If you don't return, it automatically minimizes back into the compact pill.
-- **Focus Lost / Blur Minimization:** Clicking on any other desktop window or application immediately minimizes the island back to the compact pill.
-- **Inactivity Fallback:** If left open without mouse movement or interaction, it auto-minimizes after **12 seconds**.
+### Click-to-Expand & Focus-Lost Auto-Minimize
+- **Click to Expand:** Clicking anywhere on the compact pill expands the island. Hovering only adds a subtle highlight; it never expands or collapses the island.
+- **Explicit Collapse:** Collapse via the header collapse button, `Esc`, clicking another window (window blur), or the inactivity timer. Leaving the mouse does not collapse the island.
+- **Focus Lost / Blur Minimization:** Clicking on any other desktop window or application minimizes the island back to the compact pill.
+- **Inactivity Auto-Collapse:** Configurable from **0 (off)** to 60 seconds (default: **12 seconds**).
+- **Fullscreen Hiding:** While the topmost window on the island's monitor is fullscreen (EWMH fullscreen state, or a game covering the monitor), the native window is unmapped so it cannot receive clicks or focus. Updates from notifications and agents are suppressed while hidden, and it reappears without stealing focus.
 
 ### MPRIS Linux Media Player Integration (D-Bus)
 - **Automatic Player Discovery:** Discovers running media players (Spotify, VLC, Chromium, Firefox, etc.) over standard Linux D-Bus `org.mpris.MediaPlayer2.*` via the `mpris` crate.
@@ -136,10 +137,8 @@ A lightweight, floating desktop widget for Linux inspired by Apple's Dynamic Isl
 ### Settings & Personalization Panel
 - **Dedicated Settings View (`400px × 460px`):** Accessible via the gear icon in the header or the **Settings & Preferences** action card on the overview panel.
 - **Interaction & Timing Sliders:**
-  - *Hover to Expand:* Toggle hover behavior on/off (allowing click-only if preferred).
-  - *Hover Intent Delay:* Adjust between `100ms` and `600ms` (default: `220ms`).
-  - *Leave Grace Period:* Adjust between `200ms` and `1000ms` (default: `450ms`).
-  - *Inactivity Auto-Collapse:* Adjust between `5s` and `30s` (default: `12s`).
+  - *Hide Over Fullscreen:* Toggle automatic hiding while a fullscreen window covers the island's monitor.
+  - *Inactivity Auto-Collapse:* Adjust between `0s` (off) and `60s` (default: `12s`).
 - **Placement & Screen Top Margin:**
   - Live margin slider (`4px` to `36px`) that immediately updates native window positioning to accommodate various desktop panel heights.
 - **Compact Pill Module Toggles:**
@@ -352,7 +351,7 @@ fi
 When listening to music on Spotify, YouTube Music, VLC, or Firefox:
 - **Zero Alt-Tabbing:** The island detects the player automatically over standard Linux D-Bus MPRIS.
 - **Equalizer Pill:** Displays animated equalizer bars, track title, artist, and play/pause button.
-- **Hover Intent:** Move your mouse over the pill for **220ms** to expand into the full album art card with previous/next controls; move your mouse away and it collapses automatically in **450ms**.
+- **Click to Open:** Click the media pill to expand into the full album art card; it stays open until you collapse it or the inactivity timer elapses.
 
 ---
 

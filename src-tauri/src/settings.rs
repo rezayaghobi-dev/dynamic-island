@@ -107,9 +107,6 @@ pub fn default_shortcuts() -> HashMap<String, String> {
 pub struct IslandSettings {
     #[serde(default = "default_theme")]
     pub theme: String,
-    pub hover_expand_enabled: bool,
-    pub hover_delay_ms: u64,
-    pub leave_delay_ms: u64,
     pub inactivity_timeout_s: u64,
     /// Hide the island while the island's monitor is covered by a fullscreen window.
     #[serde(default = "default_true")]
@@ -194,9 +191,6 @@ impl Default for IslandSettings {
     fn default() -> Self {
         Self {
             theme: "dark".to_string(),
-            hover_expand_enabled: true,
-            hover_delay_ms: 220,
-            leave_delay_ms: 450,
             inactivity_timeout_s: 12,
             hide_over_fullscreen: true,
             top_margin: DEFAULT_TOP_MARGIN,
@@ -434,9 +428,6 @@ mod tests {
     fn test_settings_defaults() {
         let s = IslandSettings::default();
         assert_eq!(s.theme, "dark");
-        assert!(s.hover_expand_enabled);
-        assert_eq!(s.hover_delay_ms, 220);
-        assert_eq!(s.leave_delay_ms, 450);
         assert_eq!(s.inactivity_timeout_s, 12);
         assert!(s.hide_over_fullscreen);
         assert_eq!(s.top_margin, DEFAULT_TOP_MARGIN);
@@ -462,7 +453,7 @@ mod tests {
 
     #[test]
     fn test_module_order_backwards_compatibility() {
-        let json = r#"{"theme":"neon","hover_expand_enabled":true,"hover_delay_ms":200,"leave_delay_ms":400,"inactivity_timeout_s":10,"top_margin":10.0,"show_system_in_pill":true,"show_battery_alert":true,"show_media_in_pill":true,"show_build_in_pill":true,"show_agent_in_pill":true,"autostart_enabled":false}"#;
+        let json = r#"{"theme":"neon","inactivity_timeout_s":10,"top_margin":10.0,"show_system_in_pill":true,"show_battery_alert":true,"show_media_in_pill":true,"show_build_in_pill":true,"show_agent_in_pill":true,"autostart_enabled":false}"#;
         let s: IslandSettings = serde_json::from_str(json).unwrap();
         assert_eq!(s.module_order.len(), 14);
         assert_eq!(s.module_order[0], "media");
@@ -481,8 +472,10 @@ mod tests {
 
     #[test]
     fn test_custom_module_order() {
-        let json = r#"{"theme":"dark","hover_expand_enabled":true,"hover_delay_ms":220,"leave_delay_ms":450,"inactivity_timeout_s":12,"top_margin":12.0,"show_system_in_pill":true,"show_battery_alert":true,"show_media_in_pill":true,"show_build_in_pill":true,"show_agent_in_pill":true,"module_order":["shelf","clipboard","git"],"autostart_enabled":false}"#;
+        let json = r#"{"theme":"dark","inactivity_timeout_s":0,"hide_over_fullscreen":false,"top_margin":12.0,"show_system_in_pill":true,"show_battery_alert":true,"show_media_in_pill":true,"show_build_in_pill":true,"show_agent_in_pill":true,"module_order":["shelf","clipboard","git"],"autostart_enabled":false}"#;
         let s: IslandSettings = serde_json::from_str(json).unwrap();
+        assert_eq!(s.inactivity_timeout_s, 0);
+        assert!(!s.hide_over_fullscreen);
         assert_eq!(s.module_order, vec!["shelf", "clipboard", "git"]);
     }
 }

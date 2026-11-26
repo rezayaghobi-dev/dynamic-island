@@ -195,9 +195,7 @@ export interface FocusSession {
 
 export interface IslandSettings {
   theme: IslandTheme;
-  hover_expand_enabled: boolean;
-  hover_delay_ms: number;
-  leave_delay_ms: number;
+  /** 0 disables inactivity auto-collapse. */
   inactivity_timeout_s: number;
   hide_over_fullscreen: boolean;
   top_margin: number;

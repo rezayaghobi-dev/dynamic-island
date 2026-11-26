@@ -72,9 +72,6 @@ export const FUNNY_FOCUS_EXCUSES = [
 
 export const DEFAULT_SETTINGS: IslandSettings = {
   theme: 'dark',
-  hover_expand_enabled: true,
-  hover_delay_ms: 220,
-  leave_delay_ms: 450,
   inactivity_timeout_s: 12,
   hide_over_fullscreen: true,
   // Keep in sync with DEFAULT_TOP_MARGIN in src-tauri/src/settings.rs.
@@ -291,13 +288,6 @@ class IslandStore {
   // Window is unmapped because a fullscreen window covers the island's monitor.
   isFullscreenHidden = $state<boolean>(false);
 
-  // Hover & Inactivity Settings
-  hoverExpandDelayMs = 220;    // Hover intent delay to expand
-  leaveCollapseDelayMs = 450;  // Grace delay after mouse leaves panel
-  autoCollapseDelayMs = 12000; // Inactivity fallback (12s)
-
-  private hoverExpandTimeout: ReturnType<typeof setTimeout> | null = null;
-  private leaveCollapseTimeout: ReturnType<typeof setTimeout> | null = null;
   private autoCollapseTimeout: ReturnType<typeof setTimeout> | null = null;
   private isHovered = false;
   private lastActivityTime = 0;
@@ -557,7 +547,6 @@ class IslandStore {
       this.collapseAnimationTimer = null;
     }
 
-    this.clearHoverTimers();
     await this.refreshMonitors();
 
     const from = { ...this.dimensions };
@@ -728,7 +717,6 @@ class IslandStore {
   async collapse() {
     if (this.mode === 'idle' || this.isCollapsing) return;
 
-    this.clearHoverTimers();
     this.clearInactivityTimer();
 
     const from = { ...this.dimensions };
@@ -1458,6 +1446,9 @@ class IslandStore {
     if ('top_margin' in partial || 'horizontal_position' in partial || 'x_offset' in partial) {
       await this.syncNativeWindow();
     }
+    if ('inactivity_timeout_s' in partial) {
+      this.resetInactivityTimer();
+    }
   }
 
   async resetSettings() {
@@ -1507,33 +1498,11 @@ class IslandStore {
 
   handleSurfacePointerEnter() {
     this.isHovered = true;
-    if (this.leaveCollapseTimeout) {
-      clearTimeout(this.leaveCollapseTimeout);
-      this.leaveCollapseTimeout = null;
-    }
-
-    if (this.mode === 'idle') {
-      if (this.settings.hover_expand_enabled) {
-        if (this.hoverExpandTimeout) {
-          clearTimeout(this.hoverExpandTimeout);
-        }
-        this.hoverExpandTimeout = setTimeout(() => {
-          if (this.mode === 'idle' && this.isCursorOverSurface) {
-            this.expand();
-          }
-        }, this.settings.hover_delay_ms);
-      }
-    } else {
-      this.resetInactivityTimer();
-    }
+    this.resetInactivityTimer();
   }
 
   handleSurfacePointerMove() {
     this.isHovered = true;
-    if (this.leaveCollapseTimeout) {
-      clearTimeout(this.leaveCollapseTimeout);
-      this.leaveCollapseTimeout = null;
-    }
     const now = Date.now();
     if (now - this.lastActivityTime > 1000) {
       this.lastActivityTime = now;
@@ -1542,24 +1511,10 @@ class IslandStore {
   }
 
   handleSurfacePointerLeave() {
+    // Hover never expands or collapses the island; it only drives the subtle
+    // highlight. Collapsing is explicit (button, Esc, click outside, blur) or
+    // inactivity based.
     this.isHovered = false;
-    if (this.hoverExpandTimeout) {
-      clearTimeout(this.hoverExpandTimeout);
-      this.hoverExpandTimeout = null;
-    }
-
-    if (this.mode === 'idle' || this.mode === 'notification') return;
-
-    if (this.leaveCollapseTimeout) {
-      clearTimeout(this.leaveCollapseTimeout);
-    }
-
-    this.leaveCollapseTimeout = setTimeout(() => {
-      // Only collapse if cursor is truly not over the dynamic island area
-      if (!this.isCursorOverSurface && this.mode !== 'idle' && this.mode !== 'notification') {
-        this.collapse();
-      }
-    }, this.settings.leave_delay_ms);
   }
 
   handlePillHoverStart() {
@@ -1593,17 +1548,6 @@ class IslandStore {
     this.resetInactivityTimer();
   }
 
-  clearHoverTimers() {
-    if (this.hoverExpandTimeout) {
-      clearTimeout(this.hoverExpandTimeout);
-      this.hoverExpandTimeout = null;
-    }
-    if (this.leaveCollapseTimeout) {
-      clearTimeout(this.leaveCollapseTimeout);
-      this.leaveCollapseTimeout = null;
-    }
-  }
-
   // --- Inactivity Timer ---
 
   resetInactivityTimer() {
@@ -1612,7 +1556,8 @@ class IslandStore {
       this.autoCollapseTimeout = null;
     }
 
-    if (this.mode === 'idle' || this.mode === 'notification') {
+    const timeoutSeconds = this.settings.inactivity_timeout_s ?? 0;
+    if (timeoutSeconds <= 0 || this.mode === 'idle' || this.mode === 'notification') {
       return;
     }
 
@@ -1626,7 +1571,7 @@ class IslandStore {
       }
 
       this.collapse();
-    }, this.settings.inactivity_timeout_s * 1000);
+    }, timeoutSeconds * 1000);
   }
 
   clearInactivityTimer() {
@@ -1644,7 +1589,6 @@ class IslandStore {
       this.notificationTimeout = null;
     }
 
-    this.clearHoverTimers();
     this.clearInactivityTimer();
 
     if (this.mode !== 'notification') {
@@ -2484,7 +2428,6 @@ class IslandStore {
   }
 
   destroyServices() {
-    this.clearHoverTimers();
     this.clearInactivityTimer();
     this.cancelSurfaceAnimation();
     if (this.unlistenFullscreenHidden) {
