@@ -747,6 +747,15 @@
               <span class="pos-icon">📼</span>
               <span class="pos-label">Cassette</span>
             </button>
+            <button
+              type="button"
+              class="position-btn"
+              class:active={settings.media_companion_style === 'triss'}
+              onclick={() => islandState.updateSettings({ media_companion_style: 'triss' })}
+            >
+              <span class="pos-icon">💃</span>
+              <span class="pos-label">Triss</span>
+            </button>
           </div>
         </div>
       {/if}
@@ -1141,6 +1150,34 @@
           </button>
         </div>
 
+        <!-- Dance On Music Toggle -->
+        <div class="setting-item">
+          <div class="setting-info">
+            <span class="setting-name">Mascot dance on music</span>
+            <span class="setting-desc">120 BPM hip-shake dance while the MPRIS player is Playing</span>
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            class:checked={settings.mascot_dance_on_music !== false}
+            onclick={() => islandState.updateSettings({ mascot_dance_on_music: settings.mascot_dance_on_music === false })}
+            aria-label="Toggle mascot dance on music"
+          >
+            <span class="toggle-thumb"></span>
+          </button>
+        </div>
+
+        <!-- Triss showcase -->
+        <div class="triss-showcase">
+          <div class="triss-showcase-stage">
+            <PixelMascot size="xl" mascotTypeOverride="triss" stateOverride={previewMascotMood} showTooltip={false} />
+          </div>
+          <div class="triss-showcase-copy">
+            <span class="triss-showcase-title">Triss — Island Companion</span>
+            <span class="triss-showcase-desc">Short wavy red hair, glossy red lips, bright blue eyes, rose tattoos and a blood-red string set. Reclines on her side and sways to your music.</span>
+          </div>
+        </div>
+
         <!-- Mascot Character Selector -->
         <div class="setting-item">
           <div class="setting-info">
@@ -1151,7 +1188,7 @@
             <button
               type="button"
               class="mascot-choice-btn"
-              class:active={settings.mascot_type === 'cat' || !settings.mascot_type}
+              class:active={settings.mascot_type === 'cat'}
               onclick={() => islandState.updateSettings({ mascot_type: 'cat' })}
             >
               <span class="mascot-choice-icon">🐱</span>
@@ -1196,6 +1233,18 @@
                 <span class="mascot-choice-desc">Fluffy tail & spirit flame</span>
               </div>
             </button>
+            <button
+              type="button"
+              class="mascot-choice-btn"
+              class:active={settings.mascot_type === 'triss' || !settings.mascot_type}
+              onclick={() => islandState.updateSettings({ mascot_type: 'triss' })}
+            >
+              <span class="mascot-choice-icon">🦰</span>
+              <div class="mascot-choice-text">
+                <span class="mascot-choice-title">Triss</span>
+                <span class="mascot-choice-desc">Red waves & crimson two-piece</span>
+              </div>
+            </button>
           </div>
         </div>
 
@@ -1209,7 +1258,8 @@
               <span class="mascot-preview-name">{
                 settings.mascot_type === 'duck' ? 'Chill Duck' :
                 settings.mascot_type === 'robot' ? 'Retro Bot' :
-                settings.mascot_type === 'fox' ? 'Kitsune Fox' : 'Cyber-Cat'
+                settings.mascot_type === 'fox' ? 'Kitsune Fox' :
+                settings.mascot_type === 'cat' ? 'Cyber-Cat' : 'Triss'
               } Playground</span>
               <span class="mascot-preview-hint">Test reactive expressions below or click mascot to pet:</span>
             </div>
@@ -2345,7 +2395,7 @@
 
   .mascot-character-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 6px;
     width: 100%;
   }
@@ -2411,6 +2461,55 @@
     border-radius: 4px;
   }
 
+  .triss-showcase {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background:
+      radial-gradient(circle at 30% 35%, rgba(249, 115, 22, 0.18), transparent 60%),
+      radial-gradient(circle at 75% 65%, rgba(56, 189, 248, 0.14), transparent 60%),
+      rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(249, 115, 22, 0.25);
+    box-shadow: inset 0 0 24px rgba(249, 115, 22, 0.08);
+  }
+
+  .triss-showcase-stage {
+    width: 172px;
+    aspect-ratio: 640 / 406;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 55%, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.22));
+    border: 1px solid rgba(249, 115, 22, 0.3);
+    box-shadow:
+      inset 0 0 22px rgba(249, 115, 22, 0.12),
+      0 0 18px rgba(56, 189, 248, 0.1);
+    flex-shrink: 0;
+  }
+
+  .triss-showcase-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .triss-showcase-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--island-text-primary, #ffffff);
+  }
+
+  .triss-showcase-desc {
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--island-text-muted, #94a3b8);
+  }
+
   .mascot-preview-card {
     display: flex;
     align-items: center;
@@ -2422,8 +2521,8 @@
   }
 
   .mascot-preview-avatar {
-    width: 72px;
-    height: 72px;
+    width: 108px;
+    height: 108px;
     display: flex;
     align-items: center;
     justify-content: center;

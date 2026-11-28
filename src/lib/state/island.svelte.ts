@@ -111,8 +111,9 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   ambient_sky_fps: 120,
   weather_city: null,
   mascot_enabled: true,
-  mascot_type: 'cat',
+  mascot_type: 'triss',
   mascot_interactive: true,
+  mascot_dance_on_music: true,
   autostart_enabled: false,
   shortcuts: {
     toggle: 'Super+Shift+I',

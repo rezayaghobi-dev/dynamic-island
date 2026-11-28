@@ -415,7 +415,7 @@
           title="In Call: {islandState.meeting.title} • Click to open Hardware Audio Controls"
         >
           <div class="pill-left">
-            <PixelMascot size="sm" />
+            <PixelMascot size="sm" compact />
             <div
               class="meeting-icon-bubble"
               class:mic-active={islandState.meeting.mic_active && !islandState.meeting.is_muted}
@@ -478,7 +478,7 @@
         <!-- Compact Pill with Active Focus Mode (Funny UI) -->
         <div class="pill-content focus-pill">
           <div class="pill-left">
-            <PixelMascot size="sm" stateOverride="typing" />
+            <PixelMascot size="sm" compact stateOverride="typing" />
             <span class="focus-flame-icon" class:pulsing={!islandState.isFocusPaused} aria-hidden="true">🔥</span>
             <div class="pill-media-text focus-pill-text">
               <span class="pill-track-title focus-time-digits">{islandState.focusRemainingFormatted}</span>
@@ -512,7 +512,7 @@
         <!-- Compact Pill with Active Terminal Build -->
         <div class="pill-content">
           <div class="pill-left">
-            <PixelMascot size="sm" />
+            <PixelMascot size="sm" compact />
             <span class="spinner build-spinner" aria-hidden="true"></span>
             <div class="pill-media-text">
               <span class="pill-track-title">{build.command}</span>
@@ -529,7 +529,7 @@
         <!-- Compact Pill with Active AI Agent -->
         <div class="pill-content">
           <div class="pill-left">
-            <PixelMascot size="sm" />
+            <PixelMascot size="sm" compact />
             <span class="agent-pill-dot state-{agent.state}" aria-hidden="true"></span>
             <div class="pill-media-text">
               <span class="pill-track-title">{agent.task || agent.name}</span>
@@ -550,7 +550,7 @@
         <!-- Compact Pill with Media Controls -->
         <div class="pill-content media-pill">
           <div class="pill-left">
-            <PixelMascot size="sm" />
+            <PixelMascot size="sm" compact />
             <AudioEqualizer size="sm" isPlaying={islandState.isPlaying} />
             <div class="pill-media-text">
               <span class="pill-track-title">{media.title}</span>
@@ -622,7 +622,7 @@
         <!-- Compact Idle Pill -->
         <div class="pill-content">
           <div class="pill-left">
-            <PixelMascot size="sm" />
+            <PixelMascot size="sm" compact />
             <span class="status-dot-pulse" aria-hidden="true"></span>
             <span class="pill-title">Dynamic Island</span>
           </div>
@@ -1089,6 +1089,16 @@
                   </div>
                 </button>
               </nav>
+
+              <!-- Sidebar Mascot Dock: clear 96px stage -->
+              {#if settings.mascot_enabled !== false}
+                <div class="mascot-dock">
+                  <div class="mascot-dock-stage">
+                    <PixelMascot size="lg" hoverReveal />
+                  </div>
+                  <span class="mascot-dock-caption">Companion</span>
+                </div>
+              {/if}
 
               <!-- Sidebar Footer: Telemetry Mini-Spark -->
               {#if telemetry}
@@ -2480,6 +2490,43 @@
   .sidebar-status-dot.state-thinking { background: #3b82f6; box-shadow: 0 0 5px #3b82f6; }
   .sidebar-status-dot.state-working { background: #10b981; box-shadow: 0 0 5px #10b981; }
   .sidebar-status-dot.state-review { background: #f59e0b; box-shadow: 0 0 7px #f59e0b; animation: reviewPulse 1.2s infinite; }
+
+  /* Sidebar Mascot Dock */
+  .mascot-dock {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 10px 6px;
+    border-top: 1px solid var(--island-border, rgba(255, 255, 255, 0.1));
+    background:
+      radial-gradient(circle at 50% 42%, rgba(249, 115, 22, 0.1), transparent 62%),
+      var(--island-surface, rgba(0, 0, 0, 0.2));
+  }
+
+  .mascot-dock-stage {
+    width: 100%;
+    aspect-ratio: 640 / 406;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 55%, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.22));
+    border: 1px solid rgba(249, 115, 22, 0.28);
+    box-shadow:
+      inset 0 0 18px rgba(249, 115, 22, 0.12),
+      0 0 18px rgba(56, 189, 248, 0.08);
+  }
+
+  .mascot-dock-caption {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--island-text-muted, #6b7280);
+  }
 
   /* Sidebar Footer */
   .sidebar-footer {

@@ -3,6 +3,7 @@
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { islandState } from '../state/island.svelte';
   import { resolveArtworkUrl } from '../mediaArtwork';
+  import TrissDancer from './TrissDancer.svelte';
 
   const media = $derived(islandState.currentMedia);
   const artworkUrl = $derived(resolveArtworkUrl(media?.art_url));
@@ -147,7 +148,8 @@
 
   function handleToggleStyle(e: MouseEvent) {
     e.stopPropagation();
-    const next = companionStyle === 'vinyl' ? 'cassette' : 'vinyl';
+    const next =
+      companionStyle === 'vinyl' ? 'cassette' : companionStyle === 'cassette' ? 'triss' : 'vinyl';
     islandState.updateSettings({ media_companion_style: next });
   }
 
@@ -293,9 +295,12 @@
       {:else if companionStyle === 'vinyl'}
         <span class="companion-badge">💿 Vinyl Turntable</span>
         <span class="companion-hint">Interactive 33 RPM</span>
-      {:else}
+      {:else if companionStyle === 'cassette'}
         <span class="companion-badge">📼 Retro Cassette</span>
         <span class="companion-hint">Stereo High-Bias</span>
+      {:else}
+        <span class="companion-badge">💃 Triss Visualizer</span>
+        <span class="companion-hint">Beat-reactive dance</span>
       {/if}
     </div>
 
@@ -356,9 +361,13 @@
           type="button"
           class="topbar-btn"
           onclick={handleToggleStyle}
-          title={companionStyle === 'vinyl' ? 'Switch to Cassette Tape' : 'Switch to Vinyl Turntable'}
+          title="Cycle: Vinyl → Cassette → Triss"
         >
-          {companionStyle === 'vinyl' ? '📼 Cassette' : '💿 Vinyl'}
+          {companionStyle === 'vinyl'
+            ? '📼 Cassette'
+            : companionStyle === 'cassette'
+              ? '💃 Triss'
+              : '💿 Vinyl'}
         </button>
       {/if}
 
@@ -493,7 +502,7 @@
           {/if}
         </div>
       </div>
-    {:else}
+    {:else if companionStyle === 'cassette'}
       <!-- Retro Cassette Tape Display -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -544,6 +553,9 @@
           </div>
         </div>
       </div>
+    {:else}
+      <!-- Triss beat-reactive dancer -->
+      <TrissDancer />
     {/if}
 
     <!-- Drop Zone Prompt Overlay (shown on drag over) -->

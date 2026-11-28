@@ -1,15 +1,21 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { islandState } from '../state/island.svelte';
+  import TrissSprite from './TrissSprite.svelte';
   import type { MascotState, MascotType } from '../types';
 
   interface Props {
-    size?: 'sm' | 'md' | 'lg';
+    size?: 'sm' | 'md' | 'lg' | 'xl';
     stateOverride?: MascotState;
     mascotTypeOverride?: MascotType;
     showTooltip?: boolean;
+    /** Minimized pill slot: larger, framed on Triss' face. */
+    compact?: boolean;
+    /** Companion dock: a long hover makes Triss roll over and rub her back. */
+    hoverReveal?: boolean;
   }
 
-  let { size = 'sm', stateOverride, mascotTypeOverride, showTooltip = true }: Props = $props();
+  let { size = 'sm', stateOverride, mascotTypeOverride, showTooltip = true, compact = false, hoverReveal = false }: Props = $props();
 
   const settings = $derived(islandState.settings);
   const isPlaying = $derived(islandState.isPlaying);
@@ -17,11 +23,18 @@
   const hasActiveAgent = $derived(islandState.hasActiveAgent);
   const isBatteryLow = $derived(islandState.isBatteryLow);
   const telemetry = $derived(islandState.telemetry);
+  const danceOnMusic = $derived(settings.mascot_dance_on_music !== false);
 
-  const activeMascot = $derived<MascotType>(mascotTypeOverride ?? (settings.mascot_type as MascotType) ?? 'cat');
+  const activeMascot = $derived<MascotType>(mascotTypeOverride ?? (settings.mascot_type as MascotType) ?? 'triss');
 
   let isPetting = $state(false);
   let petTimer: ReturnType<typeof setTimeout> | null = null;
+  let isHoverFlirty = $state(false);
+  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Rapid clicking on her rear view earns a red bottom and a glare. */
+  let isSpanked = $state(false);
+  let spankTimer: ReturnType<typeof setTimeout> | null = null;
+  let clickStamps: number[] = [];
   let heartBursts = $state<Array<{ id: number; x: number; y: number }>>([]);
   let burstCounter = 0;
 
@@ -29,9 +42,11 @@
   const currentMood = $derived.by<MascotState>(() => {
     if (stateOverride) return stateOverride;
     if (isPetting) return 'petting';
+    if (isHoverFlirty && activeMascot === 'triss') return 'flirty';
+    if (activeMascot === 'triss' && isPlaying && danceOnMusic) return 'music';
     if (hasActiveBuild || (telemetry && telemetry.cpu_percent > 55)) return 'typing';
     if (hasActiveAgent) return 'agent';
-    if (isPlaying) return 'music';
+    if (isPlaying && danceOnMusic) return 'music';
     if (isBatteryLow) return 'alert';
     return 'sleeping';
   });
@@ -65,6 +80,16 @@
           case 'alert': return 'Alert! Perked ears & startled fox! 🚨';
           case 'sleeping': return 'Curled up under fluffy warm tail (Zzz)... 😴';
         }
+      case 'triss':
+        switch (currentMood) {
+          case 'petting': return 'Blowing you a kiss! Loving hearts everywhere! ♥';
+          case 'typing': return 'Typing sweet messages with a wink! ⚡';
+          case 'agent': return 'Scanning the realm with arcane sight... 🔮';
+          case 'music': return 'Pink headphones on, vibing to the beat! 🎧';
+          case 'flirty': return 'Rolled over, rubbing her back for you... ♥';
+          case 'alert': return 'Wide-eyed and worried! 🚨';
+          case 'sleeping': return 'Reclining and breathing softly... ✨';
+        }
       default: // cat
         switch (currentMood) {
           case 'petting': return 'Purring happily! (Petted ♥)';
@@ -75,6 +100,7 @@
           case 'sleeping': return 'Napping peacefully (Zzz)... 😴';
         }
     }
+    return 'Companion';
   });
 
   const mascotName = $derived.by<string>(() => {
@@ -82,6 +108,7 @@
       case 'duck': return 'Chill Duck';
       case 'robot': return 'Retro Bot';
       case 'fox': return 'Kitsune Fox';
+      case 'triss': return 'Triss';
       default: return 'Cyber-Cat';
     }
   });
@@ -90,12 +117,33 @@
     if (settings.mascot_interactive === false) return;
     e.stopPropagation();
 
+    // While she is showing her rear view, clicks stack up instead of petting
+    if (isHoverFlirty && activeMascot === 'triss') {
+      const now = performance.now();
+      clickStamps = clickStamps.filter((t) => now - t < 1000);
+      clickStamps.push(now);
+      if (clickStamps.length >= 4) {
+        clickStamps = [];
+        isSpanked = true;
+        if (spankTimer) clearTimeout(spankTimer);
+        spankTimer = setTimeout(() => {
+          isSpanked = false;
+        }, 2400);
+      }
+      return;
+    }
+
     isPetting = true;
-    const burstId = burstCounter++;
-    heartBursts = [...heartBursts, { id: burstId, x: Math.random() * 12 - 6, y: -8 }];
+    const heartCount = activeMascot === 'triss' ? 4 : 1;
+    const newIds: number[] = [];
+    for (let i = 0; i < heartCount; i++) {
+      const burstId = burstCounter++;
+      newIds.push(burstId);
+      heartBursts = [...heartBursts, { id: burstId, x: Math.random() * 18 - 9, y: -8 }];
+    }
 
     setTimeout(() => {
-      heartBursts = heartBursts.filter(h => h.id !== burstId);
+      heartBursts = heartBursts.filter(h => !newIds.includes(h.id));
     }, 1200);
 
     if (petTimer) clearTimeout(petTimer);
@@ -103,14 +151,49 @@
       isPetting = false;
     }, 2200);
   }
+
+  function handleMascotEnter() {
+    if (!hoverReveal || activeMascot !== 'triss' || settings.mascot_interactive === false) return;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      isHoverFlirty = true;
+    }, 5000);
+  }
+
+  function handleMascotLeave() {
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    isHoverFlirty = false;
+    clickStamps = [];
+    if (spankTimer) {
+      clearTimeout(spankTimer);
+      spankTimer = null;
+    }
+    isSpanked = false;
+  }
+
+  onDestroy(() => {
+    if (hoverTimer) clearTimeout(hoverTimer);
+    if (petTimer) clearTimeout(petTimer);
+    if (spankTimer) clearTimeout(spankTimer);
+  });
 </script>
 
 {#if settings.mascot_enabled !== false}
   <button
     type="button"
     class="pixel-mascot-container size-{size} mood-{currentMood} mascot-{activeMascot}"
+    class:compact
     onclick={handlePet}
-    title={showTooltip ? `${mascotName}: ${moodLabel} • Click to pet!` : undefined}
+    onmouseenter={handleMascotEnter}
+    onmouseleave={handleMascotLeave}
+    title={showTooltip
+      ? isSpanked
+        ? `${mascotName}: Ow! That stings... she is glaring at you! 😠`
+        : `${mascotName}: ${moodLabel} • Click to pet!`
+      : undefined}
     aria-label="Desktop {mascotName} companion"
   >
     <!-- Floating Petting Hearts Burst -->
@@ -119,7 +202,7 @@
     {/each}
 
     <!-- Mood 1: Sleeping Zzz Particles -->
-    {#if currentMood === 'sleeping'}
+    {#if currentMood === 'sleeping' && activeMascot !== 'triss'}
       <span class="pixel-particle pixel-z z-1">z</span>
       <span class="pixel-particle pixel-z z-2">Z</span>
       <span class="pixel-particle pixel-z z-3">z</span>
@@ -142,6 +225,9 @@
       <span class="pixel-particle agent-bubble">💡</span>
     {/if}
 
+    {#if activeMascot === 'triss'}
+      <TrissSprite mood={currentMood} compact={compact} spanked={isSpanked} />
+    {:else}
     <!-- SVG Pixel Graphics (ViewBox 0 0 28 28) -->
     <svg
       class="mascot-svg"
@@ -459,7 +545,7 @@
 
       {:else}
         <!-- ======================================================== -->
-        <!-- ==================== 4. CYBER-CAT ====================== -->
+        <!-- ==================== 5. CYBER-CAT ====================== -->
         <!-- ======================================================== -->
 
         <!-- Tail -->
@@ -576,6 +662,7 @@
         {/if}
       {/if}
     </svg>
+    {/if}
   </button>
 {/if}
 
@@ -606,24 +693,47 @@
 
   /* Bold, prominent sizes */
   .size-sm {
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
   }
 
   .size-md {
-    width: 40px;
-    height: 40px;
+    width: 56px;
+    height: 56px;
   }
 
   .size-lg {
-    width: 64px;
-    height: 64px;
+    width: 96px;
+    height: 96px;
+  }
+
+  .size-xl {
+    width: 128px;
+    height: 128px;
+  }
+
+  /* Triss is a wide reclining illustration, so she fills the whole stage
+     rectangle instead of letterboxing inside it. */
+  .size-lg.mascot-triss,
+  .size-xl.mascot-triss {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Wider slot in the minimized pill so her face stays readable */
+  .pixel-mascot-container.compact.mascot-triss {
+    width: 104px;
+    height: 46px;
   }
 
   .mascot-svg {
     width: 100%;
     height: 100%;
     overflow: visible;
+    image-rendering: pixelated;
+    filter:
+      drop-shadow(0 1px 1px rgba(0, 0, 0, 0.75))
+      drop-shadow(0 0 3px rgba(56, 189, 248, 0.22));
   }
 
   /* ==================== 1. SLEEPING STATE ==================== */

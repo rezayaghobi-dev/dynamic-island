@@ -56,8 +56,8 @@ export interface AudioSpectrumData {
 export type SkyTheme = 'auto' | 'space' | 'stars' | 'rain' | 'sakura' | 'clouds' | 'snow';
 export type SkyIntensity = 'subtle' | 'medium' | 'vivid';
 export type SkyFps = 30 | 60 | 120;
-export type MascotType = 'cat' | 'duck' | 'robot' | 'fox';
-export type MascotState = 'sleeping' | 'music' | 'typing' | 'agent' | 'alert' | 'petting';
+export type MascotType = 'cat' | 'duck' | 'robot' | 'fox' | 'triss';
+export type MascotState = 'sleeping' | 'music' | 'typing' | 'agent' | 'alert' | 'petting' | 'flirty';
 
 export interface WeatherData {
   temp_c: number;
@@ -226,7 +226,7 @@ export interface IslandSettings {
   watched_repo_path?: string | null;
   show_media_companion: boolean;
   media_companion_path?: string | null;
-  media_companion_style?: 'vinyl' | 'cassette';
+  media_companion_style?: 'vinyl' | 'cassette' | 'triss';
   equalizer_style?: 'bars' | 'wave' | 'dots';
   ambient_sky_enabled?: boolean;
   ambient_sky_theme?: SkyTheme;
@@ -236,6 +236,7 @@ export interface IslandSettings {
   mascot_enabled?: boolean;
   mascot_type?: MascotType;
   mascot_interactive?: boolean;
+  mascot_dance_on_music?: boolean;
   autostart_enabled: boolean;
   shortcuts: Record<string, string>;
 }
