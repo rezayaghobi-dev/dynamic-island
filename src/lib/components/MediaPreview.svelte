@@ -17,12 +17,130 @@
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   }
 
-  const progressPercent = $derived(() => {
-    if (!media?.position_ms || !media?.length_ms || media.length_ms <= 0) {
-      return 0;
-    }
-    return Math.min(100, Math.max(0, (media.position_ms / media.length_ms) * 100));
+  // --- Seekable progress bar -------------------------------------------------
+  // Interaction is only enabled when MPRIS reports CanSeek = true and the
+  // track has a known duration (live streams report none).
+  const canSeek = $derived(
+    !!media?.length_ms && media.length_ms > 0 && media.can_seek === true
+  );
+
+  let seekBarEl = $state<HTMLDivElement | null>(null);
+  let isDragging = $state(false);
+  // Local position while dragging / until the player reports the new position.
+  let dragMs = $state<number | null>(null);
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Ignore incoming player position updates while dragging.
+  const displayMs = $derived(dragMs ?? media?.position_ms ?? 0);
+
+  const progressPercent = $derived.by(() => {
+    const length = media?.length_ms;
+    if (!length || length <= 0) return 0;
+    return Math.min(100, Math.max(0, (displayMs / length) * 100));
   });
+
+  function clearSettleTimer() {
+    if (settleTimer) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+  }
+
+  // Keep the dragged value visible briefly after release so the bar does not
+  // snap back to the stale polled position before the player catches up.
+  function scheduleSettle() {
+    clearSettleTimer();
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
+      dragMs = null;
+    }, 1200);
+  }
+
+  $effect(() => {
+    const reported = media?.position_ms;
+    if (
+      !isDragging &&
+      dragMs !== null &&
+      reported != null &&
+      Math.abs(reported - dragMs) < 1500
+    ) {
+      clearSettleTimer();
+      dragMs = null;
+    }
+  });
+
+  function positionFromPointer(e: PointerEvent): number {
+    const length = media?.length_ms ?? 0;
+    if (!seekBarEl || length <= 0) return 0;
+    const rect = seekBarEl.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
+    return Math.min(length, Math.max(0, Math.round(ratio * length)));
+  }
+
+  function handleSeekPointerDown(e: PointerEvent) {
+    if (!canSeek || !seekBarEl) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    islandState.handleUserActivity();
+    clearSettleTimer();
+    isDragging = true;
+    dragMs = positionFromPointer(e);
+    // Capture so the drag keeps working when the cursor leaves the bar.
+    seekBarEl.setPointerCapture(e.pointerId);
+  }
+
+  function handleSeekPointerMove(e: PointerEvent) {
+    if (!isDragging) return;
+    e.preventDefault();
+    dragMs = positionFromPointer(e);
+  }
+
+  function handleSeekPointerUp(e: PointerEvent) {
+    if (!isDragging) return;
+    const target = positionFromPointer(e);
+    isDragging = false;
+    dragMs = target;
+
+    if (seekBarEl?.hasPointerCapture(e.pointerId)) {
+      seekBarEl.releasePointerCapture(e.pointerId);
+    }
+
+    // Only one seek command is sent, on release.
+    islandState.seekMedia(target);
+    scheduleSettle();
+  }
+
+  function handleSeekPointerCancel(e: PointerEvent) {
+    if (!isDragging) return;
+    isDragging = false;
+    dragMs = null;
+    if (seekBarEl?.hasPointerCapture(e.pointerId)) {
+      seekBarEl.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  function handleSeekKeydown(e: KeyboardEvent) {
+    if (!canSeek) return;
+    const length = media?.length_ms ?? 0;
+    if (length <= 0) return;
+    const step = e.shiftKey ? 30000 : 5000;
+    const current = dragMs ?? media?.position_ms ?? 0;
+    let next: number | null = null;
+
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + step;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = current - step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = length;
+    if (next === null) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    const clamped = Math.min(length, Math.max(0, next));
+    dragMs = clamped;
+    islandState.seekMedia(clamped);
+    scheduleSettle();
+  }
 
   function handlePlayPause(e: MouseEvent) {
     e.stopPropagation();
@@ -92,14 +210,46 @@
       </div>
     </div>
 
-    <!-- Progress bar -->
+    <!-- Progress bar (click / drag to seek) -->
     {#if media.length_ms}
       <div class="progress-section">
-        <div class="progress-bar-bg">
-          <div class="progress-bar-fill" style="width: {progressPercent()}%;"></div>
+        <div
+          bind:this={seekBarEl}
+          class="seek-hit"
+          class:seekable={canSeek}
+          class:dragging={isDragging}
+          role="slider"
+          aria-label="Playback position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(media.length_ms / 1000)}
+          aria-valuenow={Math.round(displayMs / 1000)}
+          aria-valuetext="{formatTime(displayMs)} of {formatTime(media.length_ms)}"
+          aria-disabled={!canSeek}
+          tabindex={canSeek ? 0 : -1}
+          title={canSeek ? 'Click or drag to seek' : 'Seeking is not supported by this player'}
+          onpointerdown={handleSeekPointerDown}
+          onpointermove={handleSeekPointerMove}
+          onpointerup={handleSeekPointerUp}
+          onpointercancel={handleSeekPointerCancel}
+          onkeydown={handleSeekKeydown}
+        >
+          <div class="progress-bar-bg">
+            <div
+              class="progress-bar-fill"
+              class:instant={isDragging || dragMs !== null}
+              style="width: {progressPercent}%;"
+            ></div>
+          </div>
+          {#if canSeek}
+            <span
+              class="progress-thumb"
+              style="left: {progressPercent}%;"
+              aria-hidden="true"
+            ></span>
+          {/if}
         </div>
         <div class="time-row">
-          <span>{formatTime(media.position_ms)}</span>
+          <span>{formatTime(displayMs)}</span>
           <span>{formatTime(media.length_ms)}</span>
         </div>
       </div>
@@ -301,12 +451,40 @@
     margin-bottom: 10px;
   }
 
+  /* Generous (16px) hit area even though the visible line stays thin */
+  .seek-hit {
+    position: relative;
+    width: 100%;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+  }
+
+  .seek-hit.seekable {
+    cursor: pointer;
+  }
+
   .progress-bar-bg {
     width: 100%;
     height: 4px;
     background: rgba(255, 255, 255, 0.12);
     border-radius: 2px;
     overflow: hidden;
+    transition: height 0.15s ease, background 0.15s ease;
+  }
+
+  .seek-hit.seekable:hover .progress-bar-bg,
+  .seek-hit.seekable:focus-visible .progress-bar-bg,
+  .seek-hit.dragging .progress-bar-bg {
+    height: 7px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  .seek-hit.seekable:focus-visible .progress-bar-bg {
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
   }
 
   .progress-bar-fill {
@@ -314,6 +492,32 @@
     background: #3b82f6;
     border-radius: 2px;
     transition: width 0.3s ease;
+  }
+
+  /* No smoothing while scrubbing so the fill tracks the pointer exactly */
+  .progress-bar-fill.instant {
+    transition: none;
+  }
+
+  .progress-thumb {
+    position: absolute;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+
+  .seek-hit.seekable:hover .progress-thumb,
+  .seek-hit.seekable:focus-visible .progress-thumb,
+  .seek-hit.dragging .progress-thumb {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
   }
 
   .time-row {

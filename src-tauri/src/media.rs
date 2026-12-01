@@ -10,6 +10,9 @@ use dbus::ffidisp::Connection;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MediaMetadata {
     pub player_name: String,
+    /// D-Bus bus name of the player the metadata came from, so follow-up
+    /// commands (play/pause/seek) target the exact same player.
+    pub player_id: String,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -17,6 +20,7 @@ pub struct MediaMetadata {
     pub status: String, // "Playing", "Paused", "Stopped"
     pub position_ms: Option<u64>,
     pub length_ms: Option<u64>,
+    pub can_seek: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -102,6 +106,15 @@ fn prop_i64(props: &dbus::arg::PropMap, key: &str) -> Option<i64> {
 }
 
 #[cfg(target_os = "linux")]
+fn prop_bool(props: &dbus::arg::PropMap, key: &str) -> Option<bool> {
+    props
+        .get(key)
+        .and_then(|value| value.0.as_u64())
+        .map(|value| value != 0)
+}
+
+
+#[cfg(target_os = "linux")]
 fn metadata_value<'a>(metadata: &'a [&'a dyn RefArg], key: &str) -> Option<&'a dyn RefArg> {
     metadata
         .chunks_exact(2)
@@ -169,6 +182,7 @@ fn to_metadata(player: &PlayerProps) -> MediaMetadata {
 
     MediaMetadata {
         player_name: identity,
+        player_id: player.bus.clone(),
         title,
         artist,
         album,
@@ -176,6 +190,7 @@ fn to_metadata(player: &PlayerProps) -> MediaMetadata {
         status,
         position_ms,
         length_ms,
+        can_seek: prop_bool(&player.props, "CanSeek").unwrap_or(false),
     }
 }
 
@@ -254,5 +269,73 @@ pub fn previous() -> Result<(), String> {
 
 #[cfg(not(target_os = "linux"))]
 pub fn previous() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn player_metadata(props: &dbus::arg::PropMap) -> Vec<&dyn RefArg> {
+    props
+        .get("Metadata")
+        .and_then(|value| value.0.as_iter())
+        .map(|iter| iter.collect())
+        .unwrap_or_default()
+}
+
+/// Seek the active MPRIS player to an absolute position (milliseconds).
+#[cfg(target_os = "linux")]
+pub fn seek(position_ms: u64) -> Result<(), String> {
+    let conn = Connection::new_session().map_err(|e| e.to_string())?;
+    let players = read_players(&conn);
+    let player = active_player(&players).ok_or_else(|| "No media players found".to_string())?;
+
+    if !prop_bool(&player.props, "CanSeek").unwrap_or(false) {
+        return Err("This player does not support seeking (CanSeek = false)".to_string());
+    }
+
+    let metadata = player_metadata(&player.props);
+    let length_ms = metadata_value(&metadata, "mpris:length")
+        .and_then(|value| value.as_i64())
+        .filter(|length| *length > 0)
+        .map(|length| length as u64 / 1_000);
+
+    // Clamp to the track bounds; MPRIS ignores out-of-range positions.
+    let target_ms = match length_ms {
+        Some(length) => position_ms.min(length),
+        None => position_ms,
+    };
+    let position_us = (target_ms as i64) * 1_000;
+
+    match metadata_string(&metadata, "mpris:trackid") {
+        Some(track_id) => {
+            let path = dbus::Path::new(track_id).map_err(|e| e.to_string())?;
+            let message = Message::new_method_call(
+                &player.bus,
+                MPRIS_PATH,
+                MPRIS_PLAYER_IFACE,
+                "SetPosition",
+            )
+            .map_err(|e| e.to_string())?
+            .append1(path)
+            .append1(position_us);
+            conn.send_with_reply_and_block(message, DBUS_TIMEOUT_MS)
+                .map_err(|e| e.to_string())?;
+        }
+        None => {
+            // Fall back to a relative Seek when the player omits mpris:trackid.
+            let current_us = prop_i64(&player.props, "Position").unwrap_or(0);
+            let message =
+                Message::new_method_call(&player.bus, MPRIS_PATH, MPRIS_PLAYER_IFACE, "Seek")
+                    .map_err(|e| e.to_string())?
+                    .append1(position_us - current_us);
+            conn.send_with_reply_and_block(message, DBUS_TIMEOUT_MS)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn seek(_position_ms: u64) -> Result<(), String> {
     Ok(())
 }

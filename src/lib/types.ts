@@ -77,6 +77,7 @@ export interface WeatherData {
 
 export interface MediaMetadata {
   player_name: string;
+  player_id?: string | null;
   title: string;
   artist: string;
   album: string;
@@ -84,6 +85,7 @@ export interface MediaMetadata {
   status: 'Playing' | 'Paused' | 'Stopped';
   position_ms: number | null;
   length_ms: number | null;
+  can_seek?: boolean;
 }
 
 export interface NotificationItem {

@@ -556,6 +556,11 @@ fn media_previous() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn media_seek(position_ms: u64) -> Result<(), String> {
+    media::seek(position_ms)
+}
+
+#[tauri::command]
 fn trigger_notification(
     app: tauri::AppHandle,
     title: String,
@@ -1456,6 +1461,7 @@ pub fn run() {
             media_play_pause,
             media_next,
             media_previous,
+            media_seek,
             trigger_notification,
             get_dev_status,
             set_agent_status,

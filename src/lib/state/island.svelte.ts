@@ -1676,6 +1676,25 @@ class IslandStore {
     }
   }
 
+  async seekMedia(positionMs: number) {
+    const media = this.currentMedia;
+    const length = media?.length_ms;
+    if (!media || !length || length <= 0 || !media.can_seek) return;
+
+    const clamped = Math.min(Math.max(0, Math.round(positionMs)), length);
+    this.resetInactivityTimer();
+
+    // Optimistic update so the bar/time label stay at the seek target while
+    // the player processes the request and the next poll comes in.
+    media.position_ms = clamped;
+
+    try {
+      await invoke('media_seek', { positionMs: clamped });
+    } catch (err) {
+      console.debug('media_seek failed:', err);
+    }
+  }
+
   async nextTrack() {
     this.resetInactivityTimer();
     try {
