@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { islandState } from '../state/island.svelte';
   import TrissSprite from './TrissSprite.svelte';
+  import { loadSecretRevealUrl } from '../secretReveal';
   import type { MascotState, MascotType } from '../types';
 
   interface Props {
@@ -34,6 +35,12 @@
   /** Rapid clicking on her rear view earns a red bottom and a glare. */
   let isSpanked = $state(false);
   let spankTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Press and hold her while she faces you: her private picture replaces her. */
+  const HOLD_REVEAL_MS = 5000;
+  let isRevealed = $state(false);
+  let revealUrl = $state<string | null>(null);
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let holdFired = false;
   let clickStamps: number[] = [];
   let heartBursts = $state<Array<{ id: number; x: number; y: number }>>([]);
   let burstCounter = 0;
@@ -117,6 +124,13 @@
     if (settings.mascot_interactive === false) return;
     e.stopPropagation();
 
+    // A completed press-and-hold is not a pet, and she is already showing it
+    if (holdFired) {
+      holdFired = false;
+      return;
+    }
+    if (isRevealed) return;
+
     // While she is showing her rear view, clicks stack up instead of petting
     if (isHoverFlirty && activeMascot === 'triss') {
       const now = performance.now();
@@ -152,6 +166,36 @@
     }, 2200);
   }
 
+  function handleHoldStart(e: PointerEvent) {
+    if (settings.mascot_interactive === false || activeMascot !== 'triss') return;
+    // Only the front views: the rear view has its own hover trick
+    if (isHoverFlirty || isSpanked) return;
+    if (holdTimer) clearTimeout(holdTimer);
+    holdFired = false;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    // Holding her should not roll her over into the rear view
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    holdTimer = setTimeout(async () => {
+      holdTimer = null;
+      holdFired = true;
+      const url = await loadSecretRevealUrl();
+      if (!url) return;
+      revealUrl = url;
+      isRevealed = true;
+    }, HOLD_REVEAL_MS);
+  }
+
+  function handleHoldEnd() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    isRevealed = false;
+  }
+
   function handleMascotEnter() {
     if (!hoverReveal || activeMascot !== 'triss' || settings.mascot_interactive === false) return;
     if (hoverTimer) clearTimeout(hoverTimer);
@@ -178,6 +222,7 @@
     if (hoverTimer) clearTimeout(hoverTimer);
     if (petTimer) clearTimeout(petTimer);
     if (spankTimer) clearTimeout(spankTimer);
+    if (holdTimer) clearTimeout(holdTimer);
   });
 </script>
 
@@ -187,12 +232,19 @@
     class="pixel-mascot-container size-{size} mood-{currentMood} mascot-{activeMascot}"
     class:compact
     onclick={handlePet}
+    onpointerdown={handleHoldStart}
+    onpointerup={handleHoldEnd}
+    onpointercancel={handleHoldEnd}
+    onpointerleave={handleHoldEnd}
+    onlostpointercapture={handleHoldEnd}
     onmouseenter={handleMascotEnter}
     onmouseleave={handleMascotLeave}
     title={showTooltip
-      ? isSpanked
-        ? `${mascotName}: Ow! That stings... she is glaring at you! 😠`
-        : `${mascotName}: ${moodLabel} • Click to pet!`
+      ? isRevealed
+        ? undefined
+        : isSpanked
+          ? `${mascotName}: Ow! That stings... she is glaring at you! 😠`
+          : `${mascotName}: ${moodLabel} • Click to pet!`
       : undefined}
     aria-label="Desktop {mascotName} companion"
   >
@@ -226,7 +278,12 @@
     {/if}
 
     {#if activeMascot === 'triss'}
-      <TrissSprite mood={currentMood} compact={compact} spanked={isSpanked} />
+      {#if isRevealed && revealUrl}
+        <!-- Held for five seconds: her private picture takes her place -->
+        <img class="triss-secret" src={revealUrl} alt="" draggable="false" />
+      {:else}
+        <TrissSprite mood={currentMood} compact={compact} spanked={isSpanked} />
+      {/if}
     {:else}
     <!-- SVG Pixel Graphics (ViewBox 0 0 28 28) -->
     <svg
@@ -724,6 +781,18 @@
   .pixel-mascot-container.compact.mascot-triss {
     width: 104px;
     height: 46px;
+  }
+
+  /* Held for five seconds while facing you: the picture from the app config
+     dir fills her slot and disappears again the moment you let go. */
+  .triss-secret {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
   }
 
   .mascot-svg {

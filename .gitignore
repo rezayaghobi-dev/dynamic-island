@@ -26,3 +26,8 @@ dist-ssr
 # VSCode Extension build outputs
 extensions/vscode/out
 extensions/vscode/*.vsix
+
+# Local private pictures and pose references, never committed
+/qwen_*.png
+/download*.jpeg
+/1758896519_new_*.jpg
