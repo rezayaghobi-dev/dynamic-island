@@ -1,6 +1,6 @@
 [package]
 name = "dynamic-island"
-version = "0.1.2"
+version = "0.1.3"
 description = "A floating Linux Dynamic Island built with Tauri 2 and Svelte 5"
 authors = ["dynamic-island"]
 license = "MIT"
