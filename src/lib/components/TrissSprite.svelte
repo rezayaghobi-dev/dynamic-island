@@ -15,6 +15,8 @@
   const petting = $derived(mood === 'petting');
   const flirty = $derived(mood === 'flirty');
   const alert = $derived(mood === 'alert');
+  /** Same body and face, just glasses on and her eyes lowered over her work. */
+  const focused = $derived(mood === 'typing' || mood === 'agent');
   /** Eyes stay open; only the click-to-kiss reaction closes them. */
   const eyesShut = $derived(petting);
 
@@ -23,6 +25,7 @@
     kissOpen: '/triss/kiss-open.webp',
     kissShut: '/triss/kiss-closed.webp',
     music: '/triss/music.webp',
+    glasses: '/triss/glasses.webp',
     back: '/triss/back.webp',
     backBlush: '/triss/back-blush.webp',
     backSpanked: '/triss/back-spanked.webp',
@@ -91,6 +94,7 @@
   class:petting
   class:flirty
   class:alert
+  class:focused
   class:enjoying
   class:spanked
   class:eyes-shut={eyesShut}
@@ -101,6 +105,9 @@
     <img class="triss-img triss-kiss triss-open" src={poses.kissOpen} alt="" draggable="false" decoding="async" />
     <img class="triss-img triss-kiss triss-shut" src={poses.kissShut} alt="" draggable="false" decoding="async" />
     <img class="triss-img triss-music" src={poses.music} alt="" draggable="false" decoding="async" />
+
+    <!-- Glasses on, eyes lowered over whatever she is working on -->
+    <img class="triss-img triss-glasses" src={poses.glasses} alt="" draggable="false" decoding="async" />
 
     <!-- Full rear view she rolls into after a long hover -->
     <div class="triss-back-layer">
@@ -224,9 +231,23 @@
     animation: trissKissCycle 10s ease-in-out infinite;
   }
 
-  /* Music and back poses stay hidden unless their mood is active */
-  .triss-sprite .triss-music {
+  /* Music, focused and back poses stay hidden unless their mood is active */
+  .triss-sprite .triss-music,
+  .triss-sprite .triss-glasses {
     opacity: 0;
+  }
+
+  /* ================= FOCUSED: TYPING / AGENT ================= */
+  /* Same reclining pose, glasses added, her eyes lowered instead of on you */
+  .triss-sprite.focused .triss-hip,
+  .triss-sprite.focused .triss-kiss,
+  .triss-sprite.focused .triss-music {
+    animation: none;
+    opacity: 0;
+  }
+
+  .triss-sprite.focused .triss-glasses {
+    opacity: 1;
   }
 
   .triss-back-layer {
@@ -562,6 +583,16 @@
 
   .triss-sprite.compact.petting .triss-kiss {
     animation: none;
+    opacity: 1;
+  }
+
+  .triss-sprite.compact.focused .triss-hip,
+  .triss-sprite.compact.focused .triss-kiss {
+    animation: none;
+    opacity: 0;
+  }
+
+  .triss-sprite.compact.focused .triss-glasses {
     opacity: 1;
   }
 
