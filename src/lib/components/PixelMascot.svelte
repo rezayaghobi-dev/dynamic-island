@@ -39,7 +39,7 @@
   type TrissPose = (typeof TRISS_POSES)[number];
   let poseIndex = $state(0);
   const trissPose = $derived<TrissPose>(TRISS_POSES[poseIndex]);
-  const POSE_HOVER_MS = 3000;
+  const POSE_HOVER_MS = 5000;
   let spankTimer: ReturnType<typeof setTimeout> | null = null;
   /** Press and hold her while she faces you: her private picture replaces her. */
   const HOLD_REVEAL_MS = 5000;
@@ -212,10 +212,9 @@
   function handleMascotEnter() {
     if (!hoverReveal || activeMascot !== 'triss' || settings.mascot_interactive === false) return;
     if (hoverTimer) clearTimeout(hoverTimer);
-    // The extra poses only need three seconds to turn around
     hoverTimer = setTimeout(() => {
       isHoverFlirty = true;
-    }, poseIndex === 0 ? 5000 : POSE_HOVER_MS);
+    }, POSE_HOVER_MS);
   }
 
   function cycleTrissPose(e: MouseEvent | KeyboardEvent) {
@@ -229,7 +228,7 @@
       clearTimeout(hoverTimer);
       hoverTimer = null;
     }
-    // Keep the pointer where it is: the extra pose reveals itself after 3s
+    // Keep the pointer where it is: the extra pose reveals itself after 5s
     if (poseIndex !== 0) {
       hoverTimer = setTimeout(() => {
         isHoverFlirty = true;
@@ -264,6 +263,7 @@
     type="button"
     class="pixel-mascot-container size-{size} mood-{currentMood} mascot-{activeMascot}"
     class:compact
+    class:companion-refresh={hoverReveal && activeMascot === 'triss'}
     onclick={handlePet}
     onpointerdown={handleHoldStart}
     onpointerup={handleHoldEnd}
@@ -327,14 +327,8 @@
           tabindex="-1"
           title="Refresh Triss pose"
           aria-label="Refresh Triss pose"
-          onclick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          onpointerdown={(e) => {
-            e.stopPropagation();
-            cycleTrissPose(e);
-          }}
+          onclick={cycleTrissPose}
+          onpointerdown={(e) => e.stopPropagation()}
           onkeydown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') cycleTrissPose(e);
           }}
@@ -800,6 +794,12 @@
 
   .pixel-mascot-container:hover {
     transform: scale(1.15) translateY(-1px);
+  }
+
+  /* The dock's refresh control sits in the corner: keep the stage still so
+     hovering never clips it or slides it away from the pointer. */
+  .pixel-mascot-container.companion-refresh:hover {
+    transform: none;
   }
 
   .pixel-mascot-container:active {

@@ -34,10 +34,10 @@
     back: '/triss/back.webp',
     backBlush: '/triss/back-blush.webp',
     backSpanked: '/triss/back-spanked.webp',
-    sitted: '/triss/sitted.webp',
-    sittedBlush: '/triss/sitted-blush.webp',
-    allFours: '/triss/on-all-four.webp',
-    backAllFours: '/triss/back-on-all-four.webp',
+    sitted: '/triss/sitted.jpg',
+    sittedBlush: '/triss/sitted-blush.jpg',
+    allFours: '/triss/on-all-four.jpg',
+    backAllFours: '/triss/back-on-all-four.jpg',
   };
 
   /* Hovering her lower back once the rear view is up for a while makes her enjoy it */
@@ -307,7 +307,24 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    background: linear-gradient(180deg, rgb(39, 22, 33), rgb(43, 32, 64));
     animation: trissPoseIn 0.4s ease both;
+  }
+
+  /* The artwork carries its own dock-coloured background; overscan a little
+     so it fills the whole stage and sits at the reclining pose's size. */
+  .triss-pose-layer .triss-img {
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+
+  .triss-sprite .triss-pose-base {
+    opacity: 1;
+    transition: opacity 0.35s ease;
+  }
+
+  /* The rear view is a different pose, not a recolour: never stack both. */
+  .triss-sprite.allfours.flirty .triss-pose-base {
+    opacity: 0;
   }
 
   .triss-sprite .triss-pose-blush {
