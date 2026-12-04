@@ -34,6 +34,12 @@
   let hoverTimer: ReturnType<typeof setTimeout> | null = null;
   /** Rapid clicking on her rear view earns a red bottom and a glare. */
   let isSpanked = $state(false);
+  /** Companion dock refresh button cycles through her extra poses. */
+  const TRISS_POSES = ['recline', 'sitted', 'allfours'] as const;
+  type TrissPose = (typeof TRISS_POSES)[number];
+  let poseIndex = $state(0);
+  const trissPose = $derived<TrissPose>(TRISS_POSES[poseIndex]);
+  const POSE_HOVER_MS = 3000;
   let spankTimer: ReturnType<typeof setTimeout> | null = null;
   /** Press and hold her while she faces you: her private picture replaces her. */
   const HOLD_REVEAL_MS = 5000;
@@ -93,7 +99,12 @@
           case 'typing': return 'Typing sweet messages with a wink! ⚡';
           case 'agent': return 'Scanning the realm with arcane sight... 🔮';
           case 'music': return 'Pink headphones on, vibing to the beat! 🎧';
-          case 'flirty': return 'Rolled over, rubbing her back for you... ♥';
+          case 'flirty':
+            return poseIndex === 1
+              ? 'All blushy, blowing you love hearts... ♥'
+              : poseIndex === 2
+                ? 'Showing off her rear view... ♥'
+                : 'Rolled over, rubbing her back for you... ♥';
           case 'alert': return 'Wide-eyed and worried! 🚨';
           case 'sleeping': return 'Reclining and breathing softly... ✨';
         }
@@ -132,7 +143,7 @@
     if (isRevealed) return;
 
     // While she is showing her rear view, clicks stack up instead of petting
-    if (isHoverFlirty && activeMascot === 'triss') {
+    if (isHoverFlirty && activeMascot === 'triss' && poseIndex === 0) {
       const now = performance.now();
       clickStamps = clickStamps.filter((t) => now - t < 1000);
       clickStamps.push(now);
@@ -168,6 +179,8 @@
 
   function handleHoldStart(e: PointerEvent) {
     if (settings.mascot_interactive === false || activeMascot !== 'triss') return;
+    // Only the reclining front view has the secret reveal
+    if (poseIndex !== 0) return;
     // Only the front views: the rear view has its own hover trick
     if (isHoverFlirty || isSpanked) return;
     if (holdTimer) clearTimeout(holdTimer);
@@ -199,9 +212,29 @@
   function handleMascotEnter() {
     if (!hoverReveal || activeMascot !== 'triss' || settings.mascot_interactive === false) return;
     if (hoverTimer) clearTimeout(hoverTimer);
+    // The extra poses only need three seconds to turn around
     hoverTimer = setTimeout(() => {
       isHoverFlirty = true;
-    }, 5000);
+    }, poseIndex === 0 ? 5000 : POSE_HOVER_MS);
+  }
+
+  function cycleTrissPose(e: MouseEvent | KeyboardEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    poseIndex = (poseIndex + 1) % TRISS_POSES.length;
+    isHoverFlirty = false;
+    isSpanked = false;
+    clickStamps = [];
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    // Keep the pointer where it is: the extra pose reveals itself after 3s
+    if (poseIndex !== 0) {
+      hoverTimer = setTimeout(() => {
+        isHoverFlirty = true;
+      }, POSE_HOVER_MS);
+    }
   }
 
   function handleMascotLeave() {
@@ -244,7 +277,9 @@
         ? undefined
         : isSpanked
           ? `${mascotName}: Ow! That stings... she is glaring at you! 😠`
-          : `${mascotName}: ${moodLabel} • Click to pet!`
+          : hoverReveal && activeMascot === 'triss'
+            ? `${mascotName}: ${moodLabel} • Refresh for another pose ↻`
+            : `${mascotName}: ${moodLabel} • Click to pet!`
       : undefined}
     aria-label="Desktop {mascotName} companion"
   >
@@ -282,7 +317,30 @@
         <!-- Held for five seconds: her private picture takes her place -->
         <img class="triss-secret" src={revealUrl} alt="" draggable="false" />
       {:else}
-        <TrissSprite mood={currentMood} compact={compact} spanked={isSpanked} />
+        <TrissSprite mood={currentMood} compact={compact} spanked={isSpanked && poseIndex === 0} pose={trissPose} />
+      {/if}
+      {#if hoverReveal && activeMascot === 'triss'}
+        <!-- Mini refresh: cycles her extra poses without petting her -->
+        <span
+          class="triss-refresh"
+          role="button"
+          tabindex="-1"
+          title="Refresh Triss pose"
+          aria-label="Refresh Triss pose"
+          onclick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          onpointerdown={(e) => {
+            e.stopPropagation();
+            cycleTrissPose(e);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') cycleTrissPose(e);
+          }}
+        >
+          ↻
+        </span>
       {/if}
     {:else}
     <!-- SVG Pixel Graphics (ViewBox 0 0 28 28) -->
@@ -781,6 +839,36 @@
   .pixel-mascot-container.compact.mascot-triss {
     width: 104px;
     height: 46px;
+  }
+
+  /* Mini refresh control on the companion dock */
+  .triss-refresh {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    z-index: 10;
+    width: 20px;
+    height: 20px;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(18, 20, 28, 0.88);
+    color: #f9a8d4;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+    user-select: none;
+  }
+
+  .triss-refresh:hover {
+    opacity: 1;
+    transform: rotate(90deg) scale(1.12);
+    background: rgba(244, 114, 182, 0.3);
   }
 
   /* Held for five seconds while facing you: the picture from the app config

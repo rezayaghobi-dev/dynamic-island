@@ -7,13 +7,18 @@
     compact?: boolean;
     /** Rapid clicks on her rear view: red cheeks and a glare. */
     spanked?: boolean;
+    /** Extra pose picked with the companion dock's refresh button. */
+    pose?: 'recline' | 'sitted' | 'allfours';
   }
 
-  let { mood = 'sleeping', compact = false, spanked = false }: Props = $props();
+  let { mood = 'sleeping', compact = false, spanked = false, pose = 'recline' }: Props = $props();
 
   const dancing = $derived(mood === 'music');
   const petting = $derived(mood === 'petting');
   const flirty = $derived(mood === 'flirty');
+  const sitted = $derived(pose === 'sitted');
+  const allFours = $derived(pose === 'allfours');
+  const extraPose = $derived(sitted || allFours);
   const alert = $derived(mood === 'alert');
   /** Same body and face, just glasses on and her eyes lowered over her work. */
   const focused = $derived(mood === 'typing' || mood === 'agent');
@@ -29,6 +34,10 @@
     back: '/triss/back.webp',
     backBlush: '/triss/back-blush.webp',
     backSpanked: '/triss/back-spanked.webp',
+    sitted: '/triss/sitted.webp',
+    sittedBlush: '/triss/sitted-blush.webp',
+    allFours: '/triss/on-all-four.webp',
+    backAllFours: '/triss/back-on-all-four.webp',
   };
 
   /* Hovering her lower back once the rear view is up for a while makes her enjoy it */
@@ -46,7 +55,7 @@
   }
 
   $effect(() => {
-    if (!flirty || !backImgEl) {
+    if (!flirty || extraPose || !backImgEl) {
       stopEnjoying();
       return;
     }
@@ -97,6 +106,8 @@
   class:focused
   class:enjoying
   class:spanked
+  class:sitted
+  class:allfours={allFours}
   class:eyes-shut={eyesShut}
   aria-hidden="true"
 >
@@ -108,6 +119,26 @@
 
     <!-- Glasses on, eyes lowered over whatever she is working on -->
     <img class="triss-img triss-glasses" src={poses.glasses} alt="" draggable="false" decoding="async" />
+
+    <!-- Extra poses from the companion dock's refresh button -->
+    {#if extraPose}
+      <div class="triss-pose-layer">
+        <img
+          class="triss-img triss-pose-base"
+          src={sitted ? poses.sitted : poses.allFours}
+          alt=""
+          draggable="false"
+          decoding="async"
+        />
+        <img
+          class="triss-img triss-pose-blush"
+          src={sitted ? poses.sittedBlush : poses.backAllFours}
+          alt=""
+          draggable="false"
+          decoding="async"
+        />
+      </div>
+    {/if}
 
     <!-- Full rear view she rolls into after a long hover -->
     <div class="triss-back-layer">
@@ -152,6 +183,14 @@
     <span class="triss-heart triss-heart-pet p2">♥</span>
     <span class="triss-heart triss-heart-pet p3">♥</span>
     <span class="triss-heart triss-heart-pet p4">♥</span>
+
+    <!-- Love hearts while she shows off her blushing sitted pose -->
+    {#if sitted}
+      <span class="triss-heart triss-heart-love lv1">♥</span>
+      <span class="triss-heart triss-heart-love lv2">♥</span>
+      <span class="triss-heart triss-heart-love lv3">♥</span>
+      <span class="triss-heart triss-heart-love lv4">💗</span>
+    {/if}
 
     <!-- Little rub sparkles at her lower back / hip -->
     <span class="rub-spark r1">♥</span>
@@ -248,6 +287,41 @@
 
   .triss-sprite.focused .triss-glasses {
     opacity: 1;
+  }
+
+  /* ================= EXTRA POSES: REFRESH BUTTON ================= */
+  .triss-sprite.sitted .triss-hip,
+  .triss-sprite.sitted .triss-kiss,
+  .triss-sprite.sitted .triss-music,
+  .triss-sprite.sitted .triss-glasses,
+  .triss-sprite.allfours .triss-hip,
+  .triss-sprite.allfours .triss-kiss,
+  .triss-sprite.allfours .triss-music,
+  .triss-sprite.allfours .triss-glasses {
+    display: none;
+  }
+
+  .triss-pose-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: trissPoseIn 0.4s ease both;
+  }
+
+  .triss-sprite .triss-pose-blush {
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+
+  .triss-sprite.flirty .triss-pose-blush {
+    opacity: 1;
+  }
+
+  @keyframes trissPoseIn {
+    0% { opacity: 0; transform: scale(0.96); }
+    100% { opacity: 1; transform: scale(1); }
   }
 
   .triss-back-layer {
@@ -347,12 +421,12 @@
     animation: none;
   }
 
-  .triss-sprite.flirty .triss-back-layer {
+  .triss-sprite.flirty:not(.sitted):not(.allfours) .triss-back-layer {
     opacity: 1;
     animation: trissRollIn 0.85s cubic-bezier(0.2, 0.85, 0.3, 1) both;
   }
 
-  .triss-sprite.flirty .triss-back {
+  .triss-sprite.flirty:not(.sitted):not(.allfours) .triss-back {
     animation: trissBackRock 2.4s ease-in-out 0.85s infinite;
     will-change: transform;
   }
@@ -510,7 +584,9 @@
   }
 
   .triss-sprite.dancing .triss-heart-idle,
-  .triss-sprite.flirty .triss-heart-idle {
+  .triss-sprite.flirty .triss-heart-idle,
+  .triss-sprite.sitted .triss-heart-idle,
+  .triss-sprite.allfours .triss-heart-idle {
     display: none;
   }
 
@@ -548,12 +624,39 @@
   .rub-spark.r2 { left: 48%; top: 52%; font-size: 9px; color: #fda4af; }
   .rub-spark.r3 { left: 38%; top: 53%; font-size: 9px; }
 
-  .triss-sprite.flirty .rub-spark {
+  .triss-sprite.flirty:not(.sitted):not(.allfours) .rub-spark {
     animation: trissRub 1.3s ease-in-out infinite;
   }
 
   .triss-sprite.flirty .rub-spark.r2 { animation-delay: 0.35s; }
   .triss-sprite.flirty .rub-spark.r3 { animation-delay: 0.7s; }
+
+  /* Love hearts bubble up around the blushing sitted pose */
+  .triss-heart-love {
+    color: #fb7185;
+    font-size: 14px;
+    animation: none;
+  }
+
+  .triss-heart-love.lv1 { left: 38%; top: 44%; }
+  .triss-heart-love.lv2 { left: 58%; top: 38%; font-size: 11px; }
+  .triss-heart-love.lv3 { left: 48%; top: 55%; font-size: 12px; }
+  .triss-heart-love.lv4 { left: 63%; top: 52%; font-size: 13px; }
+
+  .triss-sprite.flirty.sitted .triss-heart-love {
+    animation: trissLoveFloat 1.9s ease-out infinite;
+  }
+
+  .triss-sprite.flirty.sitted .triss-heart-love.lv2 { animation-delay: 0.45s; }
+  .triss-sprite.flirty.sitted .triss-heart-love.lv3 { animation-delay: 0.9s; }
+  .triss-sprite.flirty.sitted .triss-heart-love.lv4 { animation-delay: 1.35s; }
+
+  @keyframes trissLoveFloat {
+    0% { opacity: 0; transform: translateY(4px) scale(0.4) rotate(-6deg); }
+    20% { opacity: 1; }
+    75% { opacity: 0.9; }
+    100% { opacity: 0; transform: translateY(-24px) scale(1.15) rotate(6deg); }
+  }
 
   @keyframes trissRub {
     0%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6) rotate(0deg); }
