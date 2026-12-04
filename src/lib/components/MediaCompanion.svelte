@@ -20,7 +20,7 @@
   let isMuted = $state(true);
   let isLooping = $state(true);
   let isVideoPlaying = $state(true);
-  let objectFitMode = $state<'contain' | 'cover'>('cover');
+  let objectFitMode = $state<'contain' | 'cover'>('contain');
 
   // IndexedDB persistence helper for offline / session persistence of selected files
   const DB_NAME = 'dynamic-island-media';
@@ -263,6 +263,8 @@
 
 <div
   class="media-companion-card"
+  class:triss-mode={!customUrl && companionStyle === 'triss'}
+  class:custom-mode={!!customUrl}
   class:is-drag-over={isDragOver}
   ondragover={handleDragOver}
   ondragleave={handleDragLeave}
@@ -282,7 +284,7 @@
   <!-- Top Bar Controls -->
   <div
     class="companion-topbar"
-    class:overlay-hover={!!customUrl}
+    class:overlay-hover={!!customUrl || (!customUrl && companionStyle === 'triss')}
   >
     <div class="topbar-left">
       {#if customUrl}
@@ -584,6 +586,16 @@
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
+  /* Visualizer / custom media: the artwork gets the whole 16:9 card, with the
+     control bar floating over the top edge instead of taking its own row. */
+  .media-companion-card.triss-mode,
+  .media-companion-card.custom-mode {
+    height: auto;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    margin-top: 6px;
+  }
+
   .media-companion-card.is-drag-over {
     border-color: #3b82f6 !important;
     box-shadow: 0 0 24px rgba(59, 130, 246, 0.4) !important;
@@ -609,12 +621,38 @@
     top: 0;
     left: 0;
     width: 100%;
-    height: 38px;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.5) 65%, transparent 100%);
+    height: 26px;
+    padding: 0 8px;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.42) 65%, transparent 100%);
     border-bottom: none;
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-6px);
     pointer-events: none;
+  }
+
+  /* Keep the floating bar tiny so it clears her face and never clips buttons */
+  .companion-topbar.overlay-hover .companion-badge {
+    font-size: 9.5px;
+  }
+
+  .companion-topbar.overlay-hover .companion-hint {
+    display: none;
+  }
+
+  .companion-topbar.overlay-hover .companion-filename {
+    font-size: 9.5px;
+    max-width: 130px;
+  }
+
+  .companion-topbar.overlay-hover .topbar-right {
+    gap: 4px;
+  }
+
+  .companion-topbar.overlay-hover .topbar-btn {
+    height: 19px;
+    padding: 0 6px;
+    font-size: 9px;
+    gap: 3px;
   }
 
   .media-companion-card:hover .companion-topbar.overlay-hover,

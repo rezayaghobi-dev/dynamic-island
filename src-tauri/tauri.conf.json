@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "dynamic-island",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "identifier": "com.dynamicisland.app",
   "build": {
     "frontendDist": "../dist",
@@ -15,7 +15,7 @@
         "title": "Dynamic Island",
         "label": "main",
         "width": 800,
-        "height": 520,
+        "height": 540,
         "resizable": true,
         "fullscreen": false,
         "decorations": false,

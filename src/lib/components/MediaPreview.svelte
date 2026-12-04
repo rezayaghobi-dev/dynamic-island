@@ -164,7 +164,7 @@
 </script>
 
 <div class="media-preview-wrapper">
-  <IslandHeader title={media?.player_name ? `${media.player_name}` : 'Now Playing'}>
+  <IslandHeader compact title={media?.player_name ? `${media.player_name}` : 'Now Playing'}>
     <button
       type="button"
       class="companion-toggle-btn"
@@ -190,7 +190,7 @@
           />
         {/if}
         <div class="artwork-fallback" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 18V5l12-2v13"></path>
             <circle cx="6" cy="18" r="3"></circle>
             <circle cx="18" cy="16" r="3"></circle>
@@ -248,15 +248,14 @@
             ></span>
           {/if}
         </div>
-        <div class="time-row">
-          <span>{formatTime(displayMs)}</span>
-          <span>{formatTime(media.length_ms)}</span>
-        </div>
       </div>
     {/if}
 
-    <!-- Playback controls -->
-    <div class="controls-row">
+    <!-- Playback controls + timestamps in one compact row -->
+    <div class="playback-row">
+      <span class="playback-time">{formatTime(displayMs)}</span>
+
+      <div class="controls-row">
       <button
         type="button"
         class="ctrl-btn"
@@ -264,7 +263,7 @@
         aria-label="Previous track"
         title="Previous Track"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="19 20 9 12 19 4 19 20"></polygon>
           <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
         </svg>
@@ -278,12 +277,12 @@
         title={islandState.isPlaying ? 'Pause' : 'Play'}
       >
         {#if islandState.isPlaying}
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
             <rect x="6" y="4" width="4" height="16" rx="1"></rect>
             <rect x="14" y="4" width="4" height="16" rx="1"></rect>
           </svg>
         {:else}
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
             <polygon points="5 3 19 12 5 21 5 3"></polygon>
           </svg>
         {/if}
@@ -296,11 +295,14 @@
         aria-label="Next track"
         title="Next Track"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="5 4 15 12 5 20 5 4"></polygon>
           <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
         </svg>
       </button>
+      </div>
+
+      <span class="playback-time right">{formatTime(media.length_ms)}</span>
     </div>
   {:else}
     <!-- No Active Player State -->
@@ -367,14 +369,14 @@
   .track-row {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 6px;
   }
 
   .artwork-container {
-    width: 52px;
-    height: 52px;
-    border-radius: 10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
     position: relative;
     overflow: hidden;
     flex-shrink: 0;
@@ -418,7 +420,7 @@
 
   .track-title {
     margin: 0;
-    font-size: 14px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--island-text-primary, #ffffff);
     white-space: nowrap;
@@ -428,7 +430,7 @@
 
   .track-artist {
     margin: 0;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--island-text-secondary, #9ca3af);
     white-space: nowrap;
     overflow: hidden;
@@ -437,7 +439,7 @@
 
   .track-album {
     margin: 0;
-    font-size: 11px;
+    font-size: 10px;
     color: var(--island-text-muted, #6b7280);
     white-space: nowrap;
     overflow: hidden;
@@ -447,15 +449,14 @@
   .progress-section {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-bottom: 10px;
+    margin-bottom: 2px;
   }
 
-  /* Generous (16px) hit area even though the visible line stays thin */
+  /* Compact (14px) hit area even though the visible line stays thin */
   .seek-hit {
     position: relative;
     width: 100%;
-    height: 16px;
+    height: 14px;
     display: flex;
     align-items: center;
     touch-action: none;
@@ -520,20 +521,32 @@
     transform: translate(-50%, -50%) scale(1);
   }
 
-  .time-row {
+  .playback-row {
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .playback-time {
     font-size: 10px;
     color: var(--island-text-muted, #6b7280);
     font-variant-numeric: tabular-nums;
+    min-width: 28px;
+  }
+
+  .playback-time.right {
+    text-align: right;
   }
 
   .controls-row {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    padding-top: 2px;
+    gap: 12px;
+    flex: 1;
+    padding-top: 0;
   }
 
   .ctrl-btn {
@@ -544,8 +557,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     transition: background 0.15s ease, transform 0.1s ease, color 0.15s ease;
   }
@@ -561,8 +574,8 @@
   .ctrl-btn.play-btn {
     background: #ffffff;
     color: #000000;
-    width: 42px;
-    height: 42px;
+    width: 30px;
+    height: 30px;
   }
 
   .ctrl-btn.play-btn:hover {

@@ -5,6 +5,8 @@
     title?: string;
     showBack?: boolean;
     showCollapse?: boolean;
+    /** Tighter header used by dense views like the media player. */
+    compact?: boolean;
     children?: import('svelte').Snippet;
   }
 
@@ -12,6 +14,7 @@
     title = 'Dynamic Island',
     showBack = false,
     showCollapse = false,
+    compact = false,
     children,
   }: Props = $props();
 
@@ -31,7 +34,7 @@
   }
 </script>
 
-<header class="island-header">
+<header class="island-header" class:compact>
   <div class="header-left">
     {#if showBack}
       <button
@@ -81,6 +84,15 @@
     padding: 2px 2px 8px 2px;
     box-sizing: border-box;
   }
+
+  .island-header.compact {
+    padding: 0 2px 4px 2px;
+  }
+
+  .island-header.compact .header-left {
+    min-height: 20px;
+  }
+
 
   .header-left {
     display: flex;
@@ -152,5 +164,9 @@
     height: 1px;
     background: var(--island-border, rgba(255, 255, 255, 0.12));
     margin-bottom: 12px;
+  }
+
+  .island-header.compact + .header-divider {
+    margin-bottom: 6px;
   }
 </style>

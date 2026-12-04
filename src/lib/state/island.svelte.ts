@@ -122,7 +122,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
 };
 
 export const DASHBOARD_WIDTH = 800;
-export const DASHBOARD_HEIGHT = 500;
+export const DASHBOARD_HEIGHT = 520;
 
 // The island size animation is independent of the ambient-sky FPS setting.
 const SURFACE_ANIMATION_MS = 340;

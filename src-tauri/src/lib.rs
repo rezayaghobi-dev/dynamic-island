@@ -207,7 +207,7 @@ pub fn compute_target_coordinates(
 }
 
 pub const FIXED_WINDOW_WIDTH: f64 = 800.0;
-pub const FIXED_WINDOW_HEIGHT: f64 = 520.0;
+pub const FIXED_WINDOW_HEIGHT: f64 = 540.0;
 
 #[tauri::command]
 fn resize_and_center_island(
